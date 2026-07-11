@@ -1,6 +1,3 @@
-# MediaPipe 本地模型文件 — 约90MB，通过下载脚本获取
-mediapipe_local/
-
 # 服务器日志
 server_log.txt
 
