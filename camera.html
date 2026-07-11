@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🖐 手势识别</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #0f0f1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            flex-direction: column;
+            gap: 14px;
+            padding: 20px;
+        }
+
+        .main-container {
+            position: relative;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 0 60px rgba(120,80,255,0.25);
+            background: #000;
+            line-height: 0;
+            width: 640px; height: 480px;
+            cursor: pointer;
+        }
+
+        video { display: none; }
+
+        canvas { display: block; width: 640px; height: 480px; }
+
+        /* 错误覆盖层 */
+        .error-overlay {
+            position: absolute;
+            inset: 0;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0,0,0,0.85);
+            color: #fff;
+            z-index: 10;
+            border-radius: 20px;
+            gap: 14px;
+            text-align: center;
+            padding: 30px;
+        }
+        .error-overlay .err-icon { font-size: 48px; }
+        .error-overlay .err-msg { font-size: 15px; color: #e74c3c; line-height: 1.6; }
+        .error-overlay .err-hint { font-size: 12px; color: #888; line-height: 1.6; }
+
+        .btn-retry {
+            padding: 10px 24px;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            cursor: pointer;
+            font-weight: 600;
+            font-family: inherit;
+            background: #7c5cfc;
+            color: #fff;
+        }
+        .btn-retry:hover { background: #6a4ae8; }
+
+        /* AI 状态标签 */
+        .ai-tag {
+            position: absolute;
+            top: 12px; left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.7);
+            color: #ffd43b;
+            padding: 5px 14px;
+            border-radius: 20px;
+            font-size: 11px;
+            pointer-events: none;
+            z-index: 5;
+            display: none;
+        }
+
+        /* 手部面板 */
+        .hand-panel { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+        .hand-card {
+            background: #1a1a2e;
+            border: 2px solid #2a2a4a;
+            border-radius: 16px;
+            padding: 14px 18px;
+            min-width: 190px;
+            color: #e0e0e0;
+            transition: all 0.3s;
+        }
+        .hand-card.active {
+            border-color: #7c5cfc;
+            box-shadow: 0 0 24px rgba(120,80,255,0.2);
+        }
+        .hand-card .hand-label {
+            font-size: 13px; font-weight: 700;
+            letter-spacing: 2px; margin-bottom: 8px; color: #aaa;
+        }
+        .finger-list { display: flex; flex-direction: column; gap: 4px; }
+        .finger-row {
+            display: flex; align-items: center; gap: 8px;
+            font-size: 13px; padding: 3px 8px; border-radius: 8px; transition: all 0.2s;
+        }
+        .finger-row.raised  { background: rgba(120,200,80,0.15); color: #8cf57c; }
+        .finger-row.lowered { background: rgba(255,255,255,0.03); color: #666; }
+        .finger-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+        .finger-count {
+            font-size: 42px; font-weight: 900; text-align: center;
+            color: #7c5cfc; line-height: 1;
+        }
+        .finger-count small {
+            display: block; font-size: 11px; font-weight: 400;
+            color: #888; letter-spacing: 1px;
+        }
+        .gesture-tag {
+            text-align: center; font-size: 22px; padding: 6px 0 2px;
+            letter-spacing: 2px;
+        }
+        .gesture-tag.fist  { color: #ff6b6b; }
+        .gesture-tag.open  { color: #69db7c; }
+        .gesture-tag.other { color: #ffd43b; }
+        .extended-names {
+            text-align: center; font-size: 13px; color: #aaa;
+            padding: 4px 0 8px; min-height: 22px;
+        }
+        .extended-names span {
+            display: inline-block; margin: 0 2px; padding: 2px 8px;
+            border-radius: 10px; font-size: 12px;
+        }
+        .extended-names span.active-finger {
+            color: #fff; font-weight: 600;
+        }
+
+        /* 按钮 */
+        .controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+        button {
+            padding: 10px 22px; border: none; border-radius: 10px;
+            font-size: 14px; cursor: pointer; transition: all 0.2s;
+            font-weight: 600; font-family: inherit;
+        }
+        .btn-restart { background: #e67e22; color: #fff; }
+        .btn-restart:hover { background: #d35400; }
+        .btn-shot { background: #7c5cfc; color: #fff; }
+        .btn-shot:hover { background: #6a4ae8; }
+        button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .status { color: #888; font-size: 13px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div class="main-container" id="mainContainer">
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas" width="640" height="480"></canvas>
+        <div class="ai-tag" id="aiTag">🧠 AI 模型加载中…</div>
+        <div class="error-overlay" id="errorOverlay">
+            <div class="err-icon">📷❌</div>
+            <div class="err-msg" id="errMsg"></div>
+            <div class="err-hint" id="errHint"></div>
+            <button class="btn-retry" onclick="restartCamera()">🔄 重试</button>
+        </div>
+    </div>
+
+    <!-- 手部信息 -->
+    <div class="hand-panel" id="handPanel">
+        <div class="hand-card" id="handCardLeft" style="display:none;">
+            <div class="hand-label">✋ 左手</div>
+            <div class="gesture-tag" id="gestureLeft"></div>
+            <div class="finger-count" id="fingerCountLeft">0<small>根手指伸出</small></div>
+            <div class="extended-names" id="extendedNamesLeft"></div>
+            <div class="finger-list" id="fingerListLeft"></div>
+        </div>
+        <div class="hand-card" id="handCardRight" style="display:none;">
+            <div class="hand-label">🤚 右手</div>
+            <div class="gesture-tag" id="gestureRight"></div>
+            <div class="finger-count" id="fingerCountRight">0<small>根手指伸出</small></div>
+            <div class="extended-names" id="extendedNamesRight"></div>
+            <div class="finger-list" id="fingerListRight"></div>
+        </div>
+    </div>
+
+    <!-- 控制 -->
+    <div class="controls">
+        <button class="btn-restart" id="btnRestart" onclick="restartCamera()">🔄 重启摄像头</button>
+        <button class="btn-shot" id="btnShot" onclick="takeScreenshot()" disabled>📸 截图</button>
+    </div>
+    <p class="status" id="status">正在启动摄像头…</p>
+
+    <!-- ==================== MediaPipe ==================== -->
+    <script src="https://unpkg.com/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+
+    <script>
+        // ======================= 常量 =======================
+        const FINGER_DEFS = [
+            { name: '拇指', tip: 4, dip: 3, mcp: 2, color: '#FF6B6B' },
+            { name: '食指', tip: 8, dip: 7, mcp: 6, color: '#FFA94D' },
+            { name: '中指', tip: 12, dip: 11, mcp: 10, color: '#FFD43B' },
+            { name: '无名指', tip: 16, dip: 15, mcp: 14, color: '#69DB7C' },
+            { name: '小指', tip: 20, dip: 19, mcp: 18, color: '#74C0FC' },
+        ];
+
+        // ======================= DOM =======================
+        const videoEl    = document.getElementById('video');
+        const canvasEl   = document.getElementById('canvas');
+        const ctx        = canvasEl.getContext('2d');
+        const aiTag      = document.getElementById('aiTag');
+        const errorEl    = document.getElementById('errorOverlay');
+        const errMsg     = document.getElementById('errMsg');
+        const errHint    = document.getElementById('errHint');
+        const statusEl   = document.getElementById('status');
+        const btnRestart = document.getElementById('btnRestart');
+        const btnShot    = document.getElementById('btnShot');
+
+        const cardLeft   = document.getElementById('handCardLeft');
+        const cardRight  = document.getElementById('handCardRight');
+        const countLeft  = document.getElementById('fingerCountLeft');
+        const countRight = document.getElementById('fingerCountRight');
+        const listLeft   = document.getElementById('fingerListLeft');
+        const listRight  = document.getElementById('fingerListRight');
+        const gestureLeft  = document.getElementById('gestureLeft');
+        const gestureRight = document.getElementById('gestureRight');
+        const extNamesLeft  = document.getElementById('extendedNamesLeft');
+        const extNamesRight = document.getElementById('extendedNamesRight');
+
+        // ======================= 状态 =======================
+        let stream     = null;
+        let handsModel = null;
+        let cameraUtil = null;
+        let isRunning  = false;
+        let aiReady    = false;
+        let animFrame  = null;   // requestAnimationFrame ID
+        let aiLoadPromise = null; // AI 加载 Promise（用于取消）
+
+        // ======================= 追踪增强 =======================
+        const TRACK_SMOOTH   = 0.65;   // 关键点 EMA 平滑系数（0-1，越大越平滑）
+        const TRACK_DEBOUNCE = 3;      // 手指状态去抖帧数
+        const TRACK_PERSIST  = 20;     // 追踪丢失后保留帧数（约0.7秒@30fps）
+        let handTrack = {};            // {label: {smoothed, fingerWin, displayedExt, lost, seen, hd}}
+
+        // ======================= 构建手指列表 =======================
+        function buildFingerList(container) {
+            container.innerHTML = '';
+            FINGER_DEFS.forEach(f => {
+                const row = document.createElement('div');
+                row.className = 'finger-row lowered';
+                row.id = container.parentElement.id + '_' + f.name;
+                row.innerHTML = `<span class="finger-dot" style="background:${f.color};opacity:0.4;"></span><span>${f.name}</span>`;
+                container.appendChild(row);
+            });
+        }
+        buildFingerList(listLeft);
+        buildFingerList(listRight);
+
+        // ======================= 彻底释放所有资源 =======================
+        function releaseAll() {
+            isRunning = false;
+            aiReady = false;
+
+            // 1. 停止动画循环
+            if (animFrame) {
+                cancelAnimationFrame(animFrame);
+                animFrame = null;
+            }
+            handTrack = {};
+
+            // 2. 停止 MediaPipe Camera 工具
+            if (cameraUtil) {
+                try { cameraUtil.stop(); } catch(e) {}
+                cameraUtil = null;
+            }
+
+            // 3. 关闭 MediaPipe Hands 模型
+            if (handsModel) {
+                try { handsModel.close(); } catch(e) {}
+                handsModel = null;
+            }
+
+            // 4. 停止所有摄像头轨道
+            if (stream) {
+                stream.getTracks().forEach(track => {
+                    track.stop();
+                    track.enabled = false;
+                });
+                stream = null;
+            }
+
+            // 5. 解除 video 元素对流的引用
+            if (videoEl) {
+                videoEl.srcObject = null;
+                videoEl.pause();
+            }
+
+            // 6. 清空画布
+            ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+
+            // 7. 隐藏 UI
+            cardLeft.style.display  = 'none';
+            cardRight.style.display = 'none';
+            aiTag.style.display = 'none';
+            errorEl.style.display = 'none';
+        }
+
+        // ======================= 打开摄像头 =======================
+        async function openCamera() {
+            // 先确保旧资源已释放
+            releaseAll();
+
+            // 短暂延迟，确保旧流完全释放
+            await new Promise(r => setTimeout(r, 150));
+
+            // 尝试获取摄像头
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: { width: 640, height: 480, facingMode: 'user' },
+                audio: false,
+            });
+
+            videoEl.srcObject = stream;
+            await videoEl.play();
+
+            // 等待视频就绪
+            if (videoEl.readyState < 2) {
+                await new Promise(r => { videoEl.onloadedmetadata = r; });
+            }
+
+            isRunning = true;
+            errorEl.style.display = 'none';
+            btnRestart.disabled = false;
+            btnShot.disabled = true;
+            statusEl.textContent = '📷 摄像头已开启';
+            statusEl.style.color = '#4ecb71';
+
+            // 开始绘制
+            drawLoop();
+
+            return true;
+        }
+
+        // ======================= 带重试的摄像头打开 =======================
+        async function openCameraWithRetry() {
+            const errors = [];
+
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    return await openCamera();
+                } catch (err) {
+                    errors.push(err);
+                    console.warn(`摄像头尝试 ${attempt + 1}/2 失败:`, err.message);
+
+                    // 第一次失败后，彻底清理并等待更长时间再重试
+                    if (attempt === 0) {
+                        releaseAll();
+                        await new Promise(r => setTimeout(r, 500));
+                    }
+                }
+            }
+
+            // 两次都失败，显示错误
+            const err = errors[errors.length - 1];
+            showError(err);
+            return false;
+        }
+
+        function showError(err) {
+            errorEl.style.display = 'flex';
+            btnRestart.disabled = false;
+            btnShot.disabled = true;
+            statusEl.textContent = '❌ 摄像头启动失败';
+            statusEl.style.color = '#e74c3c';
+
+            if (err.name === 'NotAllowedError') {
+                errMsg.textContent = '摄像头权限被拒绝';
+                errHint.innerHTML = '请点击浏览器地址栏左侧的摄像头图标<br>将权限改为「允许」，然后点击下方重试';
+            } else if (err.name === 'NotFoundError') {
+                errMsg.textContent = '未检测到摄像头设备';
+                errHint.textContent = '请确认摄像头已连接，然后点击重试';
+            } else if (err.name === 'NotReadableError') {
+                errMsg.textContent = '摄像头被其他应用占用';
+                errHint.innerHTML = '可能有其他程序正在使用摄像头<br>请关闭其他使用摄像头的应用后点击重试';
+            } else {
+                errMsg.textContent = '无法访问摄像头: ' + err.message;
+                errHint.textContent = '请尝试关闭所有浏览器窗口后重新打开此页面';
+            }
+        }
+
+        // ======================= 重启摄像头 =======================
+        async function restartCamera() {
+            btnRestart.disabled = true;
+            statusEl.textContent = '正在重启摄像头…';
+            statusEl.style.color = '#aaa';
+            errorEl.style.display = 'none';
+
+            releaseAll();
+            await openCameraWithRetry();
+
+            if (isRunning) {
+                // 后台重新加载 AI
+                loadAIModel();
+            }
+        }
+
+        // ======================= AI 模型加载 =======================
+        async function loadAIModel() {
+            if (!isRunning) return;
+
+            aiTag.style.display = 'block';
+            aiTag.textContent = '🧠 AI 模型加载中…';
+            aiTag.style.color = '#ffd43b';
+
+            try {
+                // 等脚本就绪
+                let retries = 0;
+                while (!window.Hands && retries < 200) {
+                    if (!isRunning) return; // 用户在等待期间关闭了摄像头
+                    await new Promise(r => setTimeout(r, 100));
+                    retries++;
+                }
+                if (!window.Hands) throw new Error('MediaPipe Hands 脚本加载超时');
+
+                // 创建 Hands 实例
+                handsModel = new Hands({
+                    locateFile: (file) =>
+                        `https://unpkg.com/@mediapipe/hands@0.4.1675469240/${file}`
+                });
+
+                handsModel.setOptions({
+                    maxNumHands: 2,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.6,
+                    minTrackingConfidence: 0.4,
+                });
+
+                handsModel.onResults(onHandResults);
+
+                // 初始化（30s 超时）
+                await new Promise((resolve, reject) => {
+                    const t = setTimeout(() => reject(new Error('模型下载超时')), 30000);
+                    handsModel.initialize().then(() => { clearTimeout(t); resolve(); })
+                        .catch(e => { clearTimeout(t); reject(e); });
+                });
+
+                if (!isRunning) return; // 检查是否在等待期间被关闭
+
+                // 启动帧管道
+                if (window.Camera) {
+                    cameraUtil = new Camera(videoEl, {
+                        onFrame: async () => {
+                            if (handsModel && isRunning) {
+                                await handsModel.send({ image: videoEl });
+                            }
+                        },
+                        width: 640, height: 480,
+                    });
+                    await cameraUtil.start();
+                }
+
+                aiReady = true;
+                btnShot.disabled = false;
+                aiTag.style.display = 'none';
+                statusEl.textContent = '✅ 摄像头 + AI 手部识别就绪';
+                statusEl.style.color = '#4ecb71';
+
+            } catch (err) {
+                console.warn('AI 加载失败:', err.message);
+                if (!isRunning) return;
+                aiTag.textContent = '⚠️ AI 未就绪（仅摄像头模式）';
+                aiTag.style.color = '#ffd43b';
+                setTimeout(() => { if (!aiReady) aiTag.style.display = 'none'; }, 5000);
+            }
+        }
+
+        // ======================= 绘制 =======================
+        function drawLoop() {
+            if (!isRunning) return;
+
+            if (!aiReady) {
+                const W = canvasEl.width, H = canvasEl.height;
+                ctx.clearRect(0, 0, W, H);
+                ctx.save();
+                ctx.scale(-1, 1);
+                ctx.drawImage(videoEl, -W, 0, W, H);
+                ctx.restore();
+            }
+
+            animFrame = requestAnimationFrame(drawLoop);
+        }
+
+        function onHandResults(results) {
+            if (!isRunning) return;
+
+            // ---- 追踪增强：EMA平滑 + 持久化 ----
+            const hasHands = results.multiHandLandmarks && results.multiHandLandmarks.length > 0;
+
+            // 标记本轮所有已知手为"未出现"
+            for (const key of Object.keys(handTrack)) handTrack[key].seen = false;
+
+            // 更新当前检测到的手 → EMA 平滑关键点
+            if (hasHands) {
+                for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+                    const lm = results.multiHandLandmarks[i];
+                    const hd = results.multiHandedness[i];
+                    const key = hd.label;
+
+                    if (!handTrack[key]) {
+                        // 首次出现：直接记录
+                        handTrack[key] = {
+                            smoothed: lm.map(p => ({ x: p.x, y: p.y, z: p.z })),
+                            fingerWin: [], displayedExt: null,
+                            lost: 0, seen: true, hd,
+                        };
+                    } else {
+                        // EMA 平滑：smoothed = prev * α + curr * (1-α)
+                        const prev = handTrack[key].smoothed;
+                        const a = TRACK_SMOOTH;
+                        handTrack[key].smoothed = lm.map((p, j) => ({
+                            x: prev[j].x * a + p.x * (1 - a),
+                            y: prev[j].y * a + p.y * (1 - a),
+                            z: prev[j].z * a + p.z * (1 - a),
+                        }));
+                        handTrack[key].seen = true;
+                        handTrack[key].lost = 0;
+                        handTrack[key].hd = hd;
+                    }
+                }
+            }
+
+            // 追踪丢失计数
+            for (const key of Object.keys(handTrack)) {
+                if (!handTrack[key].seen) handTrack[key].lost++;
+            }
+
+            // 构建增强结果：保留丢失 < TRACK_PERSIST 帧的手
+            const active = Object.entries(handTrack)
+                .filter(([, t]) => t.lost < TRACK_PERSIST && t.smoothed)
+                .map(([, t]) => ({
+                    landmarks: t.smoothed,
+                    handedness: t.hd,
+                    lostFrames: t.lost,
+                }));
+
+            const enhanced = active.length > 0 ? {
+                multiHandLandmarks: active.map(h => h.landmarks),
+                multiHandedness:   active.map(h => h.handedness),
+                multiHandLost:     active.map(h => h.lostFrames),
+            } : { multiHandLandmarks: [], multiHandedness: [], multiHandLost: [] };
+
+            drawFrame(enhanced);
+            updateHandPanel(enhanced);
+        }
+
+        function drawFrame(results) {
+            const W = canvasEl.width, H = canvasEl.height;
+            ctx.clearRect(0, 0, W, H);
+
+            ctx.save();
+            ctx.scale(-1, 1);
+            ctx.drawImage(videoEl, -W, 0, W, H);
+            ctx.restore();
+
+            if (!results || !results.multiHandLandmarks || !results.multiHandLandmarks.length) return;
+
+            for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+                const lost = (results.multiHandLost && results.multiHandLost[i]) || 0;
+                const alpha = lost > 0 ? Math.max(0.3, 1 - lost / TRACK_PERSIST) : 1;
+                ctx.globalAlpha = alpha;
+                drawHandSkeleton(results.multiHandLandmarks[i]);
+                drawFingerLabels(results.multiHandLandmarks[i], results.multiHandedness[i].label);
+                ctx.globalAlpha = 1;
+
+                // 追踪丢失警告：手腕处绘制指示器
+                if (lost > 0) {
+                    const wrist = results.multiHandLandmarks[i][0];
+                    const wx = mx(wrist.x), wy = my(wrist.y);
+                    const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 200);
+                    ctx.beginPath();
+                    ctx.arc(wx, wy, 12 + pulse * 4, 0, Math.PI * 2);
+                    ctx.strokeStyle = `rgba(255,150,50,${0.5 + pulse * 0.4})`;
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    ctx.font = '11px "PingFang SC","Microsoft YaHei",sans-serif';
+                    ctx.fillStyle = `rgba(255,150,50,${0.7 + pulse * 0.3})`;
+                    ctx.textAlign = 'center';
+                    ctx.fillText('追踪中…', wx, wy - 28);
+                }
+            }
+        }
+
+        function mx(nx) { return (1 - nx) * canvasEl.width; }
+        function my(ny) { return ny * canvasEl.height; }
+
+        function drawHandSkeleton(lm) {
+            const groups = [
+                { c: [[0,1],[1,2],[2,3],[3,4]], color: FINGER_DEFS[0].color },
+                { c: [[0,5],[5,6],[6,7],[7,8]], color: FINGER_DEFS[1].color },
+                { c: [[5,9],[9,10],[10,11],[11,12]], color: FINGER_DEFS[2].color },
+                { c: [[9,13],[13,14],[14,15],[15,16]], color: FINGER_DEFS[3].color },
+                { c: [[13,17],[17,18],[18,19],[19,20]], color: FINGER_DEFS[4].color },
+                { c: [[0,17]], color: '#888' },
+            ];
+            for (const g of groups) {
+                ctx.strokeStyle = g.color;
+                ctx.lineWidth = g.color === '#888' ? 2 : 3;
+                ctx.beginPath();
+                for (const [a, b] of g.c) {
+                    ctx.moveTo(mx(lm[a].x), my(lm[a].y));
+                    ctx.lineTo(mx(lm[b].x), my(lm[b].y));
+                }
+                ctx.stroke();
+            }
+            for (let i = 0; i < lm.length; i++) {
+                const x = mx(lm[i].x), y = my(lm[i].y);
+                const idx = [4,8,12,16,20].indexOf(i);
+                if (idx >= 0) {
+                    ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI*2);
+                    const g = ctx.createRadialGradient(x, y, 3, x, y, 10);
+                    g.addColorStop(0, 'rgba(255,255,255,0.6)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+                    ctx.fillStyle = g; ctx.fill();
+                    ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI*2);
+                    ctx.fillStyle = FINGER_DEFS[idx].color; ctx.fill();
+                    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+                } else if (i === 0) {
+                    ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI*2);
+                    ctx.fillStyle = '#fff'; ctx.fill();
+                } else {
+                    ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI*2);
+                    ctx.fillStyle = '#ddd'; ctx.fill();
+                }
+            }
+        }
+
+        function drawFingerLabels(lm, handedness) {
+            const tips = [
+                { idx:4, n:'拇指', c:FINGER_DEFS[0].color },
+                { idx:8, n:'食指', c:FINGER_DEFS[1].color },
+                { idx:12, n:'中指', c:FINGER_DEFS[2].color },
+                { idx:16, n:'无名指', c:FINGER_DEFS[3].color },
+                { idx:20, n:'小指', c:FINGER_DEFS[4].color },
+            ];
+            ctx.font = 'bold 16px "PingFang SC","Microsoft YaHei","Segoe UI",sans-serif';
+            ctx.textBaseline = 'middle';
+            for (const t of tips) {
+                const lx = mx(lm[t.idx].x), ly = my(lm[t.idx].y);
+                const ox = handedness === 'Left' ? -30 : 15;
+                const tx = lx + ox, ty = ly - 18;
+                const mt = ctx.measureText(t.n);
+                ctx.fillStyle = 'rgba(0,0,0,0.65)';
+                ctx.beginPath(); ctx.roundRect(tx - mt.width/2 - 6, ty - 11, mt.width + 12, 22, 6); ctx.fill();
+                ctx.fillStyle = t.c;
+                ctx.fillText(t.n, tx - mt.width/2, ty);
+            }
+        }
+
+        // ======================= 手指检测 =======================
+        function isFingerExtended(lm, fd) {
+            const tip = lm[fd.tip], dip = lm[fd.dip];
+            if (fd.name === '拇指') {
+                const w = lm[0];
+                return Math.hypot(tip.x-w.x, tip.y-w.y) > Math.hypot(dip.x-w.x, dip.y-w.y) * 1.1;
+            }
+            return tip.y < dip.y;
+        }
+
+        // ======================= 手势识别 =======================
+        function detectGesture(fingers) {
+            const extFingers = fingers.filter(f => f.ext);
+            const count = extFingers.length;
+            const names = extFingers.map(f => f.name);
+
+            if (count === 0) return { name: '✊ 握拳', css: 'fist', count: 0, names: [] };
+            if (count === 5) return { name: '✋ 张手', css: 'open', count: 5, names };
+
+            // 单指
+            if (count === 1) {
+                const only = extFingers[0];
+                if (only.name === '食指') return { name: '☝️ 食指', css: 'other', count: 1, names };
+                if (only.name === '拇指') return { name: '👍 拇指', css: 'other', count: 1, names };
+                if (only.name === '小指') return { name: '🤙 小指', css: 'other', count: 1, names };
+                return { name: `${names.join('')}`, css: 'other', count, names };
+            }
+
+            // 两指
+            if (count === 2) {
+                if (fingers[1].ext && fingers[2].ext && !fingers[0].ext && !fingers[3].ext && !fingers[4].ext)
+                    return { name: '✌️ 剪刀手', css: 'other', count: 2, names };
+                if (fingers[0].ext && fingers[4].ext && !fingers[1].ext && !fingers[2].ext && !fingers[3].ext)
+                    return { name: '🤘 摇滚', css: 'other', count: 2, names };
+            }
+
+            // 三指
+            if (count === 3) {
+                if (fingers[1].ext && fingers[2].ext && fingers[3].ext && !fingers[0].ext && !fingers[4].ext)
+                    return { name: '👌 三指', css: 'other', count: 3, names };
+            }
+
+            return { name: `${count} 根手指`, css: 'other', count, names };
+        }
+
+        // ======================= 去抖手指检测 =======================
+        function getStableFingers(lm, hd) {
+            const key = hd.label;
+            const rawFingers = FINGER_DEFS.map(f => ({ ...f, ext: isFingerExtended(lm, f) }));
+            const rawExt = rawFingers.map(f => f.ext);
+
+            if (!handTrack[key]) return rawFingers;
+
+            // 滑动窗口记录最近 N 帧的手指状态
+            handTrack[key].fingerWin.push(rawExt);
+            if (handTrack[key].fingerWin.length > TRACK_DEBOUNCE) handTrack[key].fingerWin.shift();
+
+            // 窗口未满或首次出现 → 直接使用当前状态
+            if (handTrack[key].fingerWin.length < TRACK_DEBOUNCE || !handTrack[key].displayedExt) {
+                handTrack[key].displayedExt = rawExt;
+                return rawFingers;
+            }
+
+            // 对每根手指独立去抖：只有连续 N 帧一致才更新显示状态
+            const stableExt = rawExt.map((ext, j) => {
+                const consistent = handTrack[key].fingerWin.every(w => w[j] === ext);
+                return consistent ? ext : handTrack[key].displayedExt[j];
+            });
+
+            handTrack[key].displayedExt = stableExt;
+            return rawFingers.map((f, j) => ({ ...f, ext: stableExt[j] }));
+        }
+
+        function updateHandPanel(results) {
+            cardLeft.style.display = 'none';
+            cardRight.style.display = 'none';
+            if (!results.multiHandLandmarks || !results.multiHandLandmarks.length) return;
+
+            for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+                const lm  = results.multiHandLandmarks[i];
+                const hd  = results.multiHandedness[i];
+
+                // 镜像修正：前置摄像头画面经过 ctx.scale(-1,1) 镜像后，
+                // MediaPipe 的 "Left" 在画面上显示在右侧 → 对应使用者的右手
+                const isUserRight = hd.label === 'Left';
+
+                const fingers = getStableFingers(lm, hd);
+                const gesture = detectGesture(fingers);
+
+                const card    = isUserRight ? cardRight : cardLeft;
+                const countEl = isUserRight ? countRight : countLeft;
+                const listEl  = isUserRight ? listRight : listLeft;
+                const gestureEl = isUserRight ? gestureRight : gestureLeft;
+                const extNamesEl = isUserRight ? extNamesRight : extNamesLeft;
+
+                card.style.display = 'block';
+                card.classList.add('active');
+
+                // 追踪状态：丢失帧数 > 0 时显示警告
+                const lostFrames = (results.multiHandLost && results.multiHandLost[i]) || 0;
+                const labelEl = card.querySelector('.hand-label');
+                if (lostFrames > 0) {
+                    card.style.opacity = Math.max(0.5, 1 - lostFrames / TRACK_PERSIST);
+                    labelEl.textContent = (isUserRight ? '🤚 右手' : '✋ 左手') + ' · 追踪中…';
+                    labelEl.style.color = '#ff9632';
+                } else {
+                    card.style.opacity = '1';
+                    labelEl.textContent = isUserRight ? '🤚 右手' : '✋ 左手';
+                    labelEl.style.color = '#aaa';
+                }
+
+                // 手势名称
+                gestureEl.textContent = gesture.name;
+                gestureEl.className = 'gesture-tag ' + gesture.css;
+
+                // 手指计数
+                countEl.innerHTML = `${gesture.count}<small>根手指伸出</small>`;
+
+                // 伸出手指名称标签
+                extNamesEl.innerHTML = '';
+                FINGER_DEFS.forEach((f, idx) => {
+                    const span = document.createElement('span');
+                    span.textContent = f.name;
+                    if (fingers[idx].ext) {
+                        span.classList.add('active-finger');
+                        span.style.background = f.color;
+                    } else {
+                        span.style.color = '#555';
+                    }
+                    extNamesEl.appendChild(span);
+                });
+
+                // 手指列表高亮
+                listEl.querySelectorAll('.finger-row').forEach((row, idx) => {
+                    if (fingers[idx].ext) {
+                        row.classList.add('raised'); row.classList.remove('lowered');
+                        row.querySelector('.finger-dot').style.opacity = '1';
+                    } else {
+                        row.classList.remove('raised'); row.classList.add('lowered');
+                        row.querySelector('.finger-dot').style.opacity = '0.4';
+                    }
+                });
+            }
+        }
+
+        // ======================= 截图 =======================
+        function takeScreenshot() {
+            const a = document.createElement('a');
+            a.download = `hand_${new Date().toISOString().replace(/[:.]/g,'-')}.png`;
+            a.href = canvasEl.toDataURL('image/png');
+            a.click();
+            statusEl.textContent = '📸 截图已保存！';
+            statusEl.style.color = '#7c5cfc';
+        }
+
+        // ======================= 生命周期 =======================
+        // 使用 pagehide 替代 beforeunload（在 file:// 下更可靠）
+        window.addEventListener('pagehide', () => releaseAll());
+        window.addEventListener('beforeunload', () => releaseAll());
+        // visibilitychange 作为兜底：用户切换标签页时不做啥，但隐藏时至少尝试
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                // 页面隐藏时不立即释放（可能是切换标签页）
+                // 但设置一个定时器，如果 5 秒后还是隐藏就释放
+                const timer = setTimeout(() => {
+                    if (document.hidden && isRunning) {
+                        releaseAll();
+                    }
+                }, 5000);
+                // 如果页面重新可见，取消定时器
+                document.addEventListener('visibilitychange', function cancel() {
+                    if (!document.hidden) {
+                        clearTimeout(timer);
+                        document.removeEventListener('visibilitychange', cancel);
+                    }
+                });
+            }
+        });
+
+        // ======================= 启动 =======================
+        (async () => {
+            await openCameraWithRetry();
+            if (isRunning) {
+                loadAIModel();
+            }
+        })();
+    </script>
+</body>
+</html>
