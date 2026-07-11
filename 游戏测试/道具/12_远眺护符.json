@@ -1,0 +1,8 @@
+{
+  "id": 12,
+  "name": "远眺护符",
+  "type": "饰品",
+  "rarity": "史诗",
+  "description": "佩戴后仿佛能看穿战场，攻击距离提升40%，让敌人无所遁形。",
+  "effect": { "attack_range_boost": 0.4 }
+}

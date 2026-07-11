@@ -1,0 +1,8 @@
+{
+  "id": 11,
+  "name": "加速卷轴",
+  "type": "消耗品",
+  "rarity": "稀有",
+  "description": "使用后在30秒内移动速度翻倍，卷轴会化为光芒消散。",
+  "effect": { "speed_boost": 1.0, "duration": 30 }
+}

@@ -1,0 +1,8 @@
+{
+  "id": 5,
+  "name": "火焰戒指",
+  "type": "饰品",
+  "rarity": "稀有",
+  "description": "佩戴后攻击附带火焰伤害。",
+  "effect": { "fire_damage": 8 }
+}

@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎭 虚拟角色替换 — 图片角色实时驱动</title>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            background:#0a0a14; display:flex; justify-content:center; align-items:center;
+            min-height:100vh; flex-direction:column; gap:8px; padding:10px;
+            font-family:'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+        }
+        .app-title { color:#c4b5fd; font-size:16px; font-weight:700; letter-spacing:2px; }
+        .file-warn {
+            display:none; background:#2a0a0a; border:2px solid #e74c3c; border-radius:12px;
+            padding:12px 20px; color:#e74c3c; font-size:12px; text-align:center; max-width:600px;
+            font-weight:700; animation:pulse 2s infinite;
+        }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.7} }
+        .top-row { display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap; justify-content:center; }
+        .upload-zone {
+            border:2px dashed #3a3a5a; border-radius:14px; padding:14px 20px;
+            text-align:center; cursor:pointer; transition:all 0.3s;
+            background:#14142a; color:#888; min-width:180px; max-width:220px;
+            display:flex; flex-direction:column; align-items:center; gap:4px;
+        }
+        .upload-zone:hover { border-color:#7c5cfc; background:#1a1a3a; color:#b197fc; }
+        .upload-zone.has-image { border-color:#4ecb71; border-style:solid; background:#0a1a14; color:#69db7c; }
+        .upload-zone .icon { font-size:28px; }
+        .upload-zone .text { font-size:11px; }
+        .upload-zone img.preview { max-width:140px; max-height:105px; border-radius:8px; }
+        .pose-templates { display:flex; gap:4px; flex-wrap:wrap; justify-content:center; }
+        .pose-tpl {
+            padding:4px 10px; border-radius:14px; font-size:10px; cursor:pointer;
+            background:#1a1a2e; color:#555; border:1px solid #2a2a4a; transition:all 0.2s; user-select:none;
+        }
+        .pose-tpl:hover { border-color:#7c5cfc; color:#b197fc; }
+        .pose-tpl.sel { background:#2a1a4a; color:#b197fc; border-color:#7c5cfc; }
+        .stage-area { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; align-items:flex-start; }
+        .video-box,.output-box {
+            position:relative; border-radius:16px; overflow:hidden;
+            box-shadow:0 0 35px rgba(120,80,255,0.16); background:#000; line-height:0;
+            width:420px; height:315px;
+        }
+        .output-box { box-shadow:0 0 45px rgba(255,100,200,0.2); }
+        .label {
+            position:absolute; top:7px; left:50%; transform:translateX(-50%);
+            background:rgba(0,0,0,0.75); color:#aaa; padding:2px 10px;
+            border-radius:10px; font-size:10px; pointer-events:none; z-index:5;
+        }
+        .output-box .label { color:#ffb3d9; }
+        video { display:none; }
+        canvas { display:block; width:420px; height:315px; }
+        .controls { display:flex; gap:7px; flex-wrap:wrap; justify-content:center; }
+        button {
+            padding:7px 14px; border:none; border-radius:8px; font-size:11px;
+            cursor:pointer; transition:all 0.25s; font-weight:600; font-family:inherit;
+        }
+        .btn-cam { background:#e67e22; color:#fff; }
+        .btn-cam:hover { background:#d35400; }
+        .btn-cam.on { background:#e74c3c; }
+        .btn-char { background:#7c5cfc; color:#fff; }
+        .btn-char:hover { background:#6a4ae8; }
+        .btn-shot { background:#2d6a4f; color:#69db7c; }
+        .btn-shot:hover { background:#40916c; }
+        button:disabled { opacity:0.4; cursor:not-allowed; }
+        .mode-bar { display:flex; gap:5px; }
+        .mode-tag {
+            padding:4px 11px; border-radius:16px; font-size:10px; cursor:pointer;
+            background:#1a1a2e; color:#555; border:1px solid #2a2a4a; transition:all 0.25s;
+            user-select:none; font-weight:600;
+        }
+        .mode-tag.sel { background:#2a1a4a; color:#b197fc; border-color:#7c5cfc; }
+        .status { color:#888; font-size:10px; text-align:center; max-width:600px; }
+        .loading-overlay {
+            position:absolute; inset:0; background:rgba(0,0,0,0.85); display:flex;
+            align-items:center; justify-content:center; border-radius:16px; z-index:10;
+            color:#ffd43b; font-size:12px; flex-direction:column; gap:6px;
+        }
+        .spinner {
+            width:26px; height:26px; border:2.5px solid #333;
+            border-top-color:#7c5cfc; border-radius:50%; animation:spin 0.8s linear infinite;
+        }
+        @keyframes spin { to{transform:rotate(360deg);} }
+        .editor-hint {
+            color:#ffd43b; font-size:10px; text-align:center; display:none;
+            background:#1a1a14; padding:5px 10px; border-radius:8px;
+        }
+        .editor-hint button { padding:2px 7px; font-size:9px; border-radius:6px; border:none; cursor:pointer; }
+    </style>
+</head>
+<body>
+
+<div class="app-title">🎭 虚拟角色替换 — 让图片角色「活」起来</div>
+
+<div class="file-warn" id="fileWarn">
+    <span class="big">⚠️ 请通过 HTTP 服务器打开！</span>
+    当前以 <code>file://</code> 协议打开，AI模型（WASM）<b>无法加载</b>！<br>
+    👉 请双击 <b>start.bat</b> 启动服务器，或运行：<br>
+    <code style="background:#1a0a0a;padding:2px 8px;border-radius:4px;">cd AI测试 && node server.js</code><br>
+    然后访问 <b>http://localhost:8088/</b>
+</div>
+
+<div class="top-row">
+    <div class="upload-zone" id="uploadZone" onclick="document.getElementById('charFile').click()">
+        <span class="icon">🖼️</span>
+        <span class="text">点击上传角色图片</span>
+        <span style="font-size:8px;color:#555;">真人/动漫/游戏角色均可</span>
+        <img class="preview" id="charPreview" style="display:none;">
+        <input type="file" id="charFile" accept="image/*" style="display:none;" onchange="handleCharUpload(event)">
+    </div>
+    <div style="display:flex;flex-direction:column;gap:5px;align-items:center;">
+        <span style="color:#666;font-size:9px;">📐 参考姿势模板</span>
+        <div class="pose-templates" id="tplBar">
+            <span class="pose-tpl sel" data-tpl="auto" onclick="selectTemplate('auto')">🤖 自动</span>
+            <span class="pose-tpl" data-tpl="stand" onclick="selectTemplate('stand')">🧍 站立</span>
+            <span class="pose-tpl" data-tpl="tpose" onclick="selectTemplate('tpose')">🙆 T-Pose</span>
+            <span class="pose-tpl" data-tpl="armsUp" onclick="selectTemplate('armsUp')">🙌 举手</span>
+            <span class="pose-tpl" data-tpl="sit" onclick="selectTemplate('sit')">🪑 坐姿</span>
+        </div>
+    </div>
+</div>
+
+<div class="stage-area">
+    <div class="video-box">
+        <div class="label">📹 摄像头追踪</div>
+        <video id="video" autoplay playsinline></video>
+        <canvas id="camCanvas" width="420" height="315"></canvas>
+    </div>
+    <div class="output-box" id="outputBox">
+        <div class="label">🎭 角色输出</div>
+        <canvas id="outCanvas" width="420" height="315"></canvas>
+        <div class="loading-overlay" id="loadOverlay" style="display:none;">
+            <div class="spinner"></div>
+            <span id="loadText">正在加载模型…</span>
+        </div>
+    </div>
+</div>
+
+<div class="mode-bar">
+    <span class="mode-tag sel" id="modeReplace" onclick="setDisplayMode('replace')">🎭 替换</span>
+    <span class="mode-tag"     id="modeOverlay" onclick="setDisplayMode('overlay')">👻 叠加</span>
+    <span class="mode-tag"     id="modeSide"    onclick="setDisplayMode('side')">📊 对比</span>
+</div>
+
+<div class="controls">
+    <button class="btn-cam" id="btnCam" onclick="toggleCamera()">📷 启动摄像头</button>
+    <button class="btn-char" onclick="document.getElementById('charFile').click()">🖼️ 更换角色</button>
+    <button class="btn-shot" id="btnShot" onclick="takeScreenshot()" disabled>📸 截图</button>
+    <button style="background:#555;color:#ccc;" onclick="resetAll()">🔄 重置</button>
+    <button style="background:#1a6a3a;color:#69db7c;" id="btnTestRender" onclick="renderPuppetStatic()">🖼️ 静态预览</button>
+</div>
+
+<p class="status" id="status">📦 请上传角色图片，然后启动摄像头</p>
+<p class="editor-hint" id="editorHint">
+    💡 <b>姿势微调</b>：拖动<span style="color:#ff6b6b;">🔴红点</span>调整 →
+    <button onclick="lockReferencePose()" style="background:#4ecb71;color:#000;">🔒 锁定</button>
+    <button onclick="resetRefPose()" style="background:#e67e22;color:#fff;">🔄 重检</button>
+</p>
+
+<!-- ==================== MediaPipe 脚本加载 ==================== -->
+<script>
+(function loadScripts() {
+    const BASE = '../全身追踪/mediapipe_local/';
+    const scripts = [
+        { local: BASE+'camera_utils@0.3.1675466862/camera_utils.js', cdn:'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js' },
+        { local: BASE+'hands@0.4.1675469240/hands.js',               cdn:'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js' },
+        { local: BASE+'face_mesh@0.4.1633559619/face_mesh.js',       cdn:'https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js' },
+        { local: BASE+'pose@0.5.1675469404/pose.js',                 cdn:'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js' },
+    ];
+    const isFile = window.location.protocol === 'file:';
+    scripts.forEach(s => {
+        const el = document.createElement('script'); el.src = s.local;
+        if (!isFile) el.crossOrigin = 'anonymous';
+        el.onload  = () => console.log('✅ 脚本:', s.local);
+        el.onerror = () => {
+            console.warn('⚠️ 回退CDN:', s.local);
+            const fb = document.createElement('script'); fb.src = s.cdn;
+            fb.crossOrigin = 'anonymous';
+            fb.onload  = () => console.log('✅ CDN:', s.cdn);
+            fb.onerror = () => console.error('❌ CDN失败:', s.cdn);
+            document.head.appendChild(fb);
+        };
+        document.head.appendChild(el);
+    });
+})();
+</script>
+
+<!-- ==================== 主程序 v3.0 — 骨骼木偶系统 ==================== -->
+<script>
+// ===== DOM =====
+const videoEl    = document.getElementById('video');
+const camCanvas  = document.getElementById('camCanvas');
+const camCtx     = camCanvas.getContext('2d');
+const outCanvas  = document.getElementById('outCanvas');
+const outCtx     = outCanvas.getContext('2d');
+const statusEl   = document.getElementById('status');
+const btnCam     = document.getElementById('btnCam');
+const btnShot    = document.getElementById('btnShot');
+const loadOverlay= document.getElementById('loadOverlay');
+const loadText   = document.getElementById('loadText');
+const editorHint = document.getElementById('editorHint');
+const uploadZone = document.getElementById('uploadZone');
+const charPreview= document.getElementById('charPreview');
+const fileWarn   = document.getElementById('fileWarn');
+
+const CW = camCanvas.width, CH = camCanvas.height;
+const OW = outCanvas.width, OH = outCanvas.height;
+
+// ===== file:// 警告 =====
+const IS_FILE_PROTOCOL = window.location.protocol === 'file:';
+if (IS_FILE_PROTOCOL) {
+    fileWarn.style.display = 'block';
+    statusEl.innerHTML = '❌ 当前为 <b>file://</b> 协议，AI模型无法加载！请通过 <b>HTTP服务器</b> 打开';
+    statusEl.style.color = '#e74c3c';
+}
+
+// ===== 骨骼连线定义 =====
+const POSE_LINES = [
+    [11,12],[11,23],[12,24],[23,24],
+    [11,13],[13,15],[15,17],[15,19],[15,21],
+    [12,14],[14,16],[16,18],[16,20],[16,22],
+    [23,25],[25,27],[27,29],[27,31],
+    [24,26],[26,28],[28,30],[28,32],
+];
+
+// ===== 姿势模板 =====
+const POSE_TEMPLATES = {
+    stand: [
+        [0.50,0.08],[0.49,0.07],[0.48,0.06],[0.47,0.07],[0.52,0.07],[0.53,0.06],[0.46,0.08],[0.54,0.08],
+        [0.49,0.10],[0.51,0.10],[0.50,0.10],
+        [0.38,0.16],[0.62,0.16],[0.24,0.34],[0.76,0.34],[0.16,0.50],[0.84,0.50],
+        [0.14,0.52],[0.86,0.52],[0.13,0.53],[0.87,0.53],[0.12,0.54],[0.88,0.54],
+        [0.44,0.48],[0.56,0.48],[0.42,0.70],[0.58,0.70],[0.40,0.90],[0.60,0.90],
+        [0.39,0.94],[0.61,0.94],[0.37,0.96],[0.63,0.96],
+    ],
+    tpose: [
+        [0.50,0.08],[0.49,0.07],[0.48,0.06],[0.47,0.07],[0.52,0.07],[0.53,0.06],[0.46,0.08],[0.54,0.08],
+        [0.49,0.10],[0.51,0.10],[0.50,0.10],
+        [0.38,0.18],[0.62,0.18],[0.10,0.18],[0.90,0.18],[0.04,0.18],[0.96,0.18],
+        [0.03,0.17],[0.97,0.17],[0.03,0.16],[0.97,0.16],[0.02,0.15],[0.98,0.15],
+        [0.44,0.50],[0.56,0.50],[0.42,0.72],[0.58,0.72],[0.40,0.92],[0.60,0.92],
+        [0.39,0.95],[0.61,0.95],[0.37,0.97],[0.63,0.97],
+    ],
+    armsUp: [
+        [0.50,0.06],[0.49,0.05],[0.48,0.04],[0.47,0.05],[0.52,0.05],[0.53,0.04],[0.46,0.06],[0.54,0.06],
+        [0.49,0.08],[0.51,0.08],[0.50,0.08],
+        [0.38,0.16],[0.62,0.16],[0.32,0.08],[0.68,0.08],[0.45,0.02],[0.55,0.02],
+        [0.47,0.01],[0.53,0.01],[0.46,0.01],[0.54,0.01],[0.48,0.00],[0.52,0.00],
+        [0.44,0.48],[0.56,0.48],[0.42,0.70],[0.58,0.70],[0.40,0.90],[0.60,0.90],
+        [0.39,0.94],[0.61,0.94],[0.37,0.96],[0.63,0.96],
+    ],
+    sit: [
+        [0.50,0.12],[0.49,0.11],[0.48,0.10],[0.47,0.11],[0.52,0.11],[0.53,0.10],[0.46,0.12],[0.54,0.12],
+        [0.49,0.14],[0.51,0.14],[0.50,0.14],
+        [0.36,0.22],[0.64,0.22],[0.22,0.35],[0.78,0.35],[0.14,0.48],[0.86,0.48],
+        [0.13,0.48],[0.87,0.48],[0.12,0.47],[0.88,0.47],[0.11,0.46],[0.89,0.46],
+        [0.42,0.50],[0.58,0.50],[0.38,0.62],[0.62,0.62],[0.32,0.78],[0.68,0.78],
+        [0.30,0.80],[0.70,0.80],[0.28,0.82],[0.72,0.82],
+    ],
+};
+
+// ===== 身体部位定义 =====
+// wMul: 宽度系数（相对骨骼长度）  padS: 起始端padding  padE: 结束端padding
+// z: 渲染顺序 (小=先画=在后面)
+const BODY_PART_DEFS = [
+    // 腿部 (先画 → 在最底层)
+    { name:'calfR',    startLm:26, endLm:28, wMul:0.55, padS:0.12, padE:0.15, z:1 },
+    { name:'calfL',    startLm:25, endLm:27, wMul:0.55, padS:0.12, padE:0.15, z:2 },
+    { name:'thighR',   startLm:24, endLm:26, wMul:0.65, padS:0.20, padE:0.12, z:3 },
+    { name:'thighL',   startLm:23, endLm:25, wMul:0.65, padS:0.20, padE:0.12, z:4 },
+    // 手臂
+    { name:'forearmR', startLm:14, endLm:16, wMul:0.42, padS:0.10, padE:0.14, z:5 },
+    { name:'upperArmR',startLm:12, endLm:14, wMul:0.48, padS:0.14, padE:0.10, z:6 },
+    { name:'forearmL', startLm:13, endLm:15, wMul:0.42, padS:0.10, padE:0.14, z:7 },
+    { name:'upperArmL',startLm:11, endLm:13, wMul:0.48, padS:0.14, padE:0.10, z:8 },
+    // 躯干 (特殊处理)
+    { name:'torso',    startLm:-1, endLm:-1, special:'torso', z:9 },
+    // 头部 (最后画 → 在最顶层)
+    { name:'head',     startLm:-1, endLm:-1, special:'head', z:10 },
+];
+
+// ===== 全局状态 =====
+let stream=null, cameraUtil=null, poseModel=null, faceModel=null, handsModel=null;
+let isRunning=false, animFrame=null, frameCount=0;
+let poseReady=false, faceReady=false, handsReady=false;
+let lastPoseLM=null, lastFaceLM=null, lastHandResults=null;
+let poseHistory=null, faceHistory=null;
+let charImage=null, refLandmarks=null;
+let puppetParts=[];  // ★ 替代 allMeshPoints + triangles
+let imgScale=1;      // ★ 图片→画布 缩放比
+let faceState={leftEye:true,rightEye:true,mouthOpen:0,yaw:0,pitch:0};
+let displayMode='replace', currentTemplate='auto';
+let editMode=true, dragIdx=-1, refPoseDetected=false;
+
+// ===== 工具函数 =====
+function smoothLM(prev, curr, alpha) {
+    if (!prev||prev.length!==curr.length) return curr.map(p=>({x:p.x,y:p.y,z:p.z||0,v:p.visibility||1}));
+    const a=alpha;
+    return curr.map((p,i)=>({
+        x:prev[i].x*a+p.x*(1-a), y:prev[i].y*a+p.y*(1-a),
+        z:(prev[i].z||0)*a+(p.z||0)*(1-a), v:p.visibility||1,
+    }));
+}
+
+function getAngle(p1, p2) { return Math.atan2(p2.y-p1.y, p2.x-p1.x); }
+function getDist(p1, p2)  { return Math.hypot(p2.x-p1.x, p2.y-p1.y); }
+
+// ★ 实时关键点 → 画布坐标映射
+function liveToCanvas(lm) {
+    return {
+        x: (1 - lm.x) * OW * 0.78 + OW * 0.11,
+        y: lm.y * OH * 0.85 + OH * 0.075,
+        v: lm.visibility || 1
+    };
+}
+
+// ★ 图片坐标 → 画布坐标（用于参考姿势显示）
+function refToCanvas(px, py) {
+    return { x: px * imgScale + imgOffsetX, y: py * imgScale + imgOffsetY };
+}
+let imgOffsetX=0, imgOffsetY=0;
+
+// ===== ★ 核心：分析角色图片，构建骨骼木偶 =====
+function analyzeCharacterPuppet(landmarks) {
+    if (!charImage) return;
+    const IW = charImage.width, IH = charImage.height;
+    const lm = landmarks;
+    if (!lm || lm.length < 25) {
+        statusEl.textContent = '⚠️ 关键点不足，无法构建木偶';
+        statusEl.style.color = '#e74c3c';
+        return;
+    }
+
+    // 1. 计算图片→画布的全局缩放
+    const validLm = lm.filter(p => p.v > 0.2);
+    if (validLm.length < 10) {
+        statusEl.textContent = '⚠️ 有效关键点太少，请更换图片或使用模板';
+        statusEl.style.color = '#e74c3c';
+        return;
+    }
+    const minX = Math.min(...validLm.map(p => p.x));
+    const maxX = Math.max(...validLm.map(p => p.x));
+    const minY = Math.min(...validLm.map(p => p.y));
+    const maxY = Math.max(...validLm.map(p => p.y));
+    const bodyW = maxX - minX;
+    const bodyH = maxY - minY;
+
+    // 让角色身体占画布 75%~80%
+    imgScale = Math.min(OH * 0.80 / bodyH, OW * 0.75 / bodyW, 3.0);
+    imgOffsetX = (OW - bodyW * imgScale) / 2 - minX * imgScale;
+    imgOffsetY = (OH - bodyH * imgScale) / 2 - minY * imgScale;
+
+    const newParts = [];
+
+    // 2. 为每个骨骼定义计算源区域
+    for (const def of BODY_PART_DEFS) {
+        if (def.special === 'torso') {
+            // 躯干：双肩→双髋 四边形
+            const shL=lm[11], shR=lm[12], hipL=lm[23], hipR=lm[24];
+            if (!shL||!shR||!hipL||!hipR||shL.v<0.2||shR.v<0.2||hipL.v<0.2||hipR.v<0.2) continue;
+            const shMidX=(shL.x+shR.x)/2, shMidY=(shL.y+shR.y)/2;
+            const hipMidX=(hipL.x+hipR.x)/2, hipMidY=(hipL.y+hipR.y)/2;
+            const shW=getDist(shL,shR), hipW=getDist(hipL,hipR);
+            const torsoH=getDist({x:shMidX,y:shMidY},{x:hipMidX,y:hipMidY});
+            const halfW=Math.max(shW,hipW)*0.62;
+            const padT=torsoH*0.06, padB=torsoH*0.10;
+            // 轴对齐包围盒
+            const rx=Math.floor(Math.max(0,Math.min(shL.x,hipL.x)-halfW));
+            const ry=Math.floor(Math.max(0,shMidY-padT));
+            const rw=Math.ceil(Math.min(IW-rx,Math.max(shR.x,hipR.x)+halfW-rx));
+            const rh=Math.ceil(Math.min(IH-ry,Math.max(hipL.y,hipR.y)+padB-ry));
+            if (rw<5||rh<5) continue;
+            newParts.push({
+                srcRect:{x:rx,y:ry,w:rw,h:rh},
+                pivotRelX:shMidX-rx, pivotRelY:shMidY-ry,
+                refAngle:getAngle(shL,shR),
+                refLength:torsoH,
+                isTorso:true, z:def.z, startIdx:11, endIdx:12,
+            });
+        } else if (def.special === 'head') {
+            // 头部：以鼻子(0)为中心，参考耳朵(7,8)宽度 + 肩膀(11,12)为颈部锚点
+            const nose=lm[0], le=lm[7], re=lm[8];
+            const shL=lm[11], shR=lm[12];
+            if (!nose||nose.v<0.2) continue;
+            const earDist=le&&re&&le.v>0.2&&re.v>0.2?getDist(le,re):(shL&&shR?getDist(shL,shR)*0.55:bodyW*0.25);
+            const headW=earDist*1.6;
+            const headH=headW*1.35;
+            const neckX=shL&&shR?((shL.x+shR.x)/2):nose.x;
+            const neckY=shL&&shR?((shL.y+shR.y)/2):nose.y+headH*0.35;
+            const cx=nose.x, cy=nose.y-headH*0.25; // 头部中心偏上
+            const rx=Math.floor(Math.max(0,cx-headW/2));
+            const ry=Math.floor(Math.max(0,cy-headH/2));
+            const rw=Math.ceil(Math.min(IW-rx,headW));
+            const rh=Math.ceil(Math.min(IH-ry,headH));
+            if (rw<10||rh<10) continue;
+            newParts.push({
+                srcRect:{x:rx,y:ry,w:rw,h:rh},
+                pivotRelX:neckX-rx, pivotRelY:neckY-ry,
+                refAngle:0, refLength:headH,
+                isHead:true, z:def.z, startIdx:0, endIdx:0,
+            });
+        } else {
+            // 普通骨骼部位
+            const s=lm[def.startLm], e=lm[def.endLm];
+            if (!s||!e||s.v<0.2||e.v<0.2) continue;
+            const dx=e.x-s.x, dy=e.y-s.y;
+            const boneLen=Math.sqrt(dx*dx+dy*dy);
+            if (boneLen<5) continue;
+            const ux=dx/boneLen, uy=dy/boneLen;
+            const px=-uy, py=ux; // 垂直方向
+            const halfW=boneLen*def.wMul;
+            const extS=boneLen*def.padS, extE=boneLen*def.padE;
+            // 旋转矩形的四个角
+            const corners=[
+                {x:s.x-ux*extS-px*halfW, y:s.y-uy*extS-py*halfW},
+                {x:s.x-ux*extS+px*halfW, y:s.y-uy*extS+py*halfW},
+                {x:e.x+ux*extE-px*halfW, y:e.y+uy*extE-py*halfW},
+                {x:e.x+ux*extE+px*halfW, y:e.y+uy*extE+py*halfW},
+            ];
+            const rX=Math.floor(Math.max(0,Math.min(...corners.map(c=>c.x))));
+            const rY=Math.floor(Math.max(0,Math.min(...corners.map(c=>c.y))));
+            const rW=Math.ceil(Math.min(IW-rX,Math.max(...corners.map(c=>c.x))-rX));
+            const rH=Math.ceil(Math.min(IH-rY,Math.max(...corners.map(c=>c.y))-rY));
+            if (rW<5||rH<5) continue;
+            newParts.push({
+                srcRect:{x:rX,y:rY,w:rW,h:rH},
+                pivotRelX:s.x-rX, pivotRelY:s.y-rY,
+                refAngle:Math.atan2(dy,dx),
+                refLength:boneLen,
+                startIdx:def.startLm, endIdx:def.endLm,
+                z:def.z,
+            });
+        }
+    }
+
+    puppetParts = newParts.sort((a,b) => a.z - b.z);
+    statusEl.textContent = '✅ 骨骼木偶:'+puppetParts.length+'个部位 ready';
+    statusEl.style.color = '#4ecb71';
+    console.log('🦴 骨骼木偶:', puppetParts.length, '个部位, imgScale=', imgScale.toFixed(4));
+}
+
+// ===== 姿势模板选择 =====
+function selectTemplate(tpl) {
+    currentTemplate = tpl;
+    document.querySelectorAll('.pose-tpl').forEach(t=>t.classList.remove('sel'));
+    const el = document.querySelector('[data-tpl="'+tpl+'"]');
+    if (el) el.classList.add('sel');
+    if (!charImage) return;
+    if (tpl === 'auto') {
+        statusEl.textContent='🔍 重新自动检测姿势…'; statusEl.style.color='#ffd43b';
+        detectPoseOnImage(charImage);
+    } else {
+        applyTemplate(tpl);
+        editMode=true; editorHint.style.display='block';
+        analyzeCharacterPuppet(refLandmarks);
+        renderPuppetStatic();
+    }
+}
+
+function applyTemplate(tpl) {
+    if (!charImage) return;
+    const W=charImage.width, H=charImage.height;
+    const tmpl=POSE_TEMPLATES[tpl]; if(!tmpl) return;
+    refLandmarks = tmpl.map(([rx,ry])=>({x:rx*W, y:ry*H, z:0, v:1}));
+    refPoseDetected = false;
+    statusEl.textContent='📐 已应用「'+tpl+'」姿势模板 — 可拖动红点微调';
+    statusEl.style.color='#ffaa00';
+}
+
+// ===== 图片上传 =====
+function handleCharUpload(e) {
+    const file=e.target.files[0]; if(!file) return;
+    const reader=new FileReader();
+    reader.onload=ev=>{
+        const img=new Image();
+        img.onload=()=>{
+            charImage=img; charPreview.src=ev.target.result; charPreview.style.display='block';
+            uploadZone.classList.add('has-image');
+            uploadZone.querySelector('.icon').textContent='✅';
+            uploadZone.querySelector('.text').textContent=file.name;
+            if(currentTemplate==='auto') { detectPoseOnImage(img); }
+            else { applyTemplate(currentTemplate); editMode=true; editorHint.style.display='block'; analyzeCharacterPuppet(refLandmarks); renderPuppetStatic(); }
+        };
+        img.src=ev.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+async function detectPoseOnImage(img) {
+    let retries=0;
+    while(!window.Pose&&retries<150) { await new Promise(r=>setTimeout(r,100)); retries++; }
+    if(!window.Pose) { applyTemplate('stand'); analyzeCharacterPuppet(refLandmarks); renderPuppetStatic(); return; }
+    const tmpC=document.createElement('canvas');
+    tmpC.width=img.width; tmpC.height=img.height;
+    tmpC.getContext('2d').drawImage(img,0,0);
+    let found=null;
+    try {
+        const tmpPose=new Pose({locateFile:(f)=>'../全身追踪/mediapipe_local/pose@0.5.1675469404/'+f});
+        tmpPose.setOptions({modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:0.3,minTrackingConfidence:0.3});
+        tmpPose.onResults(r=>{if(r.poseLandmarks&&r.poseLandmarks.length>=25) found=r.poseLandmarks;});
+        await tmpPose.initialize();
+        for(let i=0;i<5;i++) { await tmpPose.send({image:tmpC}); await new Promise(r=>setTimeout(r,200)); if(found) break; }
+        await tmpPose.close();
+    } catch(e) { console.warn('Pose检测出错:',e.message); }
+    if(found) {
+        refLandmarks=found.map(p=>({x:p.x*img.width,y:p.y*img.height,z:p.z||0,v:p.visibility||1}));
+        refPoseDetected=true;
+        statusEl.textContent='✅ 图片姿势自动检测成功！（'+refLandmarks.filter(p=>p.v>0.5).length+'个可见关键点）';
+        statusEl.style.color='#4ecb71';
+    } else {
+        const W=img.width,H=img.height;
+        refLandmarks=POSE_TEMPLATES.stand.map(([rx,ry])=>({x:rx*W,y:ry*H,z:0,v:1}));
+        refPoseDetected=false;
+        statusEl.textContent='⚠️ 未检测到人体，使用站立模板 — 可拖动红点微调';
+        statusEl.style.color='#ffaa00';
+    }
+    editMode=true; editorHint.style.display='block';
+    analyzeCharacterPuppet(refLandmarks);
+    renderPuppetStatic();
+}
+
+function resetRefPose() {
+    if(!charImage) return;
+    statusEl.textContent='🔍 重新检测…'; statusEl.style.color='#ffd43b';
+    detectPoseOnImage(charImage);
+}
+
+function lockReferencePose() {
+    editMode=!editMode;
+    statusEl.textContent=editMode?'✏️ 编辑模式 — 可拖动红点微调':'🔒 已锁定 — '+puppetParts.length+'个部位';
+    statusEl.style.color=editMode?'#ffd43b':'#4ecb71';
+}
+
+// ===== 摄像头 =====
+async function openCamera() {
+    releaseAll();
+    await new Promise(r=>setTimeout(r,300));
+    stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:CW},height:{ideal:CH},facingMode:'user'},audio:false});
+    videoEl.srcObject=stream; await videoEl.play();
+    if(videoEl.readyState<2) await new Promise(r=>{videoEl.onloadedmetadata=r;});
+    isRunning=true; btnCam.textContent='🔴 关闭'; btnCam.classList.add('on');
+    statusEl.textContent='📷 摄像头已开启 — 加载AI模型…'; statusEl.style.color='#ffd43b';
+    loadAllModels(); drawLoop();
+}
+
+function closeCamera() {
+    releaseAll();
+    btnCam.textContent='📷 启动摄像头'; btnCam.classList.remove('on');
+    statusEl.textContent='📷 摄像头已关闭'; statusEl.style.color='#888'; btnShot.disabled=true;
+    camCtx.clearRect(0,0,CW,CH); outCtx.clearRect(0,0,OW,OH);
+}
+
+async function toggleCamera() {
+    if(isRunning){closeCamera();return;}
+    if(!charImage){statusEl.textContent='⚠️ 请先上传角色图片！';statusEl.style.color='#e74c3c';return;}
+    btnCam.disabled=true;
+    try{await openCamera();}catch(e){statusEl.textContent='❌ 摄像头失败:'+e.message;statusEl.style.color='#e74c3c';}
+    btnCam.disabled=false;
+}
+
+function resetAll() {
+    closeCamera();
+    charImage=null; refLandmarks=null; puppetParts=[]; imgScale=1;
+    imgOffsetX=0; imgOffsetY=0;
+    refPoseDetected=false; currentTemplate='auto';
+    charPreview.style.display='none';
+    uploadZone.classList.remove('has-image');
+    uploadZone.querySelector('.icon').textContent='🖼️';
+    uploadZone.querySelector('.text').textContent='点击上传角色图片';
+    editMode=true; dragIdx=-1; editorHint.style.display='none';
+    document.querySelectorAll('.pose-tpl').forEach(t=>t.classList.remove('sel'));
+    const autoEl=document.querySelector('[data-tpl="auto"]');
+    if(autoEl) autoEl.classList.add('sel');
+    outCtx.clearRect(0,0,OW,OH);
+    statusEl.textContent='📦 请上传角色图片，然后启动摄像头'; statusEl.style.color='#888';
+}
+
+function releaseAll() {
+    isRunning=false; poseReady=faceReady=handsReady=false;
+    if(animFrame){cancelAnimationFrame(animFrame);animFrame=null;}
+    lastPoseLM=lastFaceLM=lastHandResults=null; poseHistory=faceHistory=null;
+    if(cameraUtil){try{cameraUtil.stop();}catch(e){}}cameraUtil=null;
+    if(poseModel){try{poseModel.close();}catch(e){}}poseModel=null;
+    if(faceModel){try{faceModel.close();}catch(e){}}faceModel=null;
+    if(handsModel){try{handsModel.close();}catch(e){}}handsModel=null;
+    if(stream){stream.getTracks().forEach(t=>{t.stop();t.enabled=false;});stream=null;}
+    if(videoEl){videoEl.srcObject=null; videoEl.pause();}
+}
+
+// ===== AI模型加载 =====
+async function loadAllModels() {
+    if(!isRunning) return;
+    loadOverlay.style.display='flex'; loadText.textContent='等待脚本…';
+    for(let i=0;i<300;i++) { if(!isRunning){loadOverlay.style.display='none';return;} if(window.Pose&&window.FaceMesh&&window.Hands)break; await new Promise(r=>setTimeout(r,100)); }
+    if(isRunning&&window.Pose){loadText.textContent='[1/3] 躯体模型…';await loadPose();}
+    if(isRunning&&window.FaceMesh){loadText.textContent='[2/3] 面部模型…';await loadFace();}
+    if(isRunning&&window.Hands){loadText.textContent='[3/3] 手部模型…';await loadHands();}
+    if(isRunning&&(poseModel||faceModel||handsModel)){
+        try{
+            loadText.textContent='启动视频管道…';
+            cameraUtil=new Camera(videoEl,{
+                onFrame:async()=>{
+                    if(!isRunning)return;
+                    const tasks=[];
+                    if(poseModel)tasks.push(poseModel.send({image:videoEl}));
+                    if(faceModel)tasks.push(faceModel.send({image:videoEl}));
+                    if(handsModel)tasks.push(handsModel.send({image:videoEl}));
+                    try{await Promise.all(tasks);}catch(e){}
+                },
+                width:CW,height:CH,
+            });
+            await cameraUtil.start();
+        }catch(e){console.warn('Camera管道失败:',e.message);}
+    }
+    loadOverlay.style.display='none'; updateStatus();
+}
+
+async function loadPose() {
+    try{
+        poseModel=new Pose({locateFile:(f)=>'../全身追踪/mediapipe_local/pose@0.5.1675469404/'+f});
+        poseModel.setOptions({modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:0.5,minTrackingConfidence:0.4});
+        poseModel.onResults(r=>{if(!isRunning)return; if(r.poseLandmarks&&r.poseLandmarks.length>=25){poseHistory=smoothLM(poseHistory,r.poseLandmarks,0.55);lastPoseLM=poseHistory;}else{lastPoseLM=null;poseHistory=null;}});
+        await promiseTimeout(poseModel.initialize(),35000);
+        poseReady=true; console.log('✅ Pose就绪');
+    }catch(e){console.error('❌ Pose失败:',e.message);poseModel=null;}
+}
+
+async function loadFace() {
+    try{
+        faceModel=new FaceMesh({locateFile:(f)=>'../全身追踪/mediapipe_local/face_mesh@0.4.1633559619/'+f});
+        faceModel.setOptions({maxNumFaces:1,refineLandmarks:true,minDetectionConfidence:0.5,minTrackingConfidence:0.5});
+        faceModel.onResults(r=>{if(!isRunning)return; if(r.multiFaceLandmarks&&r.multiFaceLandmarks.length>0){faceHistory=smoothLM(faceHistory,r.multiFaceLandmarks[0],0.5);lastFaceLM=faceHistory;updateFaceState(faceHistory);}else{lastFaceLM=null;faceHistory=null;}});
+        await promiseTimeout(faceModel.initialize(),35000);
+        faceReady=true; console.log('✅ FaceMesh就绪');
+    }catch(e){console.error('❌ FaceMesh失败:',e.message);faceModel=null;}
+}
+
+async function loadHands() {
+    try{
+        handsModel=new Hands({locateFile:(f)=>'../全身追踪/mediapipe_local/hands@0.4.1675469240/'+f});
+        handsModel.setOptions({maxNumHands:2,modelComplexity:1,minDetectionConfidence:0.5,minTrackingConfidence:0.4});
+        handsModel.onResults(r=>{if(isRunning)lastHandResults=(r.multiHandLandmarks&&r.multiHandLandmarks.length>0)?r:null;});
+        await promiseTimeout(handsModel.initialize(),35000);
+        handsReady=true; console.log('✅ Hands就绪');
+    }catch(e){console.error('❌ Hands失败:',e.message);handsModel=null;}
+}
+
+function promiseTimeout(p,ms) {
+    return new Promise((resolve,reject)=>{
+        const t=setTimeout(()=>reject(new Error('超时('+ms+'ms)')),ms);
+        p.then(v=>{clearTimeout(t);resolve(v);}).catch(e=>{clearTimeout(t);reject(e);});
+    });
+}
+
+function updateStatus() {
+    if(!isRunning)return;
+    const parts=[];
+    if(poseReady)parts.push('🧍躯体'); if(faceReady)parts.push('🧠面部'); if(handsReady)parts.push('🖐手部');
+    if(parts.length>=2){statusEl.textContent='✅ '+parts.join('+')+'就绪 — 角色驱动中！';statusEl.style.color='#4ecb71';btnShot.disabled=false;}
+    else if(parts.length>0){statusEl.textContent='⚠️ '+parts.join('+')+'就绪 — 其余加载失败';statusEl.style.color='#ffd43b';}
+    else{statusEl.textContent='❌ 所有AI模型加载失败！F12查看详情';statusEl.style.color='#e74c3c';}
+}
+
+// ===== 面部状态 =====
+function updateFaceState(lm) {
+    const le=Math.hypot(lm[159].y-lm[145].y,lm[159].x-lm[145].x);
+    const re=Math.hypot(lm[386].y-lm[374].y,lm[386].x-lm[374].x);
+    faceState.leftEye=le>0.014; faceState.rightEye=re>0.014;
+    const mh=Math.hypot(lm[13].y-lm[14].y,lm[13].x-lm[14].x);
+    faceState.mouthOpen=Math.min(1,mh/0.07);
+    const n=lm[1],el=lm[234],er=lm[454];
+    const fc={x:(el.x+er.x)/2,y:(el.y+er.y)/2};
+    faceState.yaw=Math.max(-1,Math.min(1,(n.x-fc.x)*3));
+    faceState.pitch=Math.max(-1,Math.min(1,(n.y-fc.y)*3));
+}
+
+// ===== ★★★ 核心渲染：骨骼木偶 ===== ★★★
+
+// 画一个身体部位
+function drawBodyPart(ctx, part, liveLM) {
+    const { srcRect, pivotRelX, pivotRelY, refAngle, startIdx, endIdx, isTorso, isHead } = part;
+
+    // 获取实时关键点
+    const startLm = liveLM[startIdx];
+    const endLm = liveLM[endIdx];
+    if (!startLm || startLm.v < 0.2) return;
+
+    let liveAngle, liveStart;
+    if (isHead) {
+        // 头部：跟随鼻子(0)+肩膀中点
+        const nose = liveLM[0];
+        const shL = liveLM[11], shR = liveLM[12];
+        if (!nose || nose.v < 0.2) return;
+        liveStart = liveToCanvas(nose);
+        // 如果有肩膀数据，让颈部锚点靠近肩膀中点
+        if (shL && shR && shL.v > 0.3 && shR.v > 0.3) {
+            const shLc = liveToCanvas(shL), shRc = liveToCanvas(shR);
+            liveStart.x = (shLc.x + shRc.x) / 2;
+            liveStart.y = (shLc.y + shRc.y) / 2;
+            liveAngle = getAngle(shLc, shRc);
+        } else {
+            liveAngle = 0;
+        }
+    } else if (isTorso) {
+        // 躯干：跟随肩膀中点和肩膀角度
+        const shL = liveLM[11], shR = liveLM[12];
+        if (!shL || !shR || shL.v < 0.2 || shR.v < 0.2) return;
+        const shLc = liveToCanvas(shL), shRc = liveToCanvas(shR);
+        liveStart = { x: (shLc.x + shRc.x) / 2, y: (shLc.y + shRc.y) / 2, v: 1 };
+        liveAngle = getAngle(shLc, shRc);
+    } else {
+        // 普通骨骼部位
+        if (!endLm || endLm.v < 0.2) return;
+        const s = liveToCanvas(startLm);
+        const e = liveToCanvas(endLm);
+        liveStart = s;
+        liveAngle = getAngle(s, e);
+    }
+
+    const deltaAngle = liveAngle - refAngle;
+    const s = imgScale; // 图片→画布缩放
+
+    ctx.save();
+    ctx.translate(liveStart.x, liveStart.y);
+    ctx.rotate(deltaAngle);
+    // 绘制图片区域，以 pivot 为原点
+    ctx.drawImage(charImage,
+        srcRect.x, srcRect.y, srcRect.w, srcRect.h,
+        -pivotRelX * s, -pivotRelY * s, srcRect.w * s, srcRect.h * s
+    );
+    ctx.restore();
+}
+
+// 画关节圆（遮罩拼接缝隙）
+function drawJointCircles(ctx, liveLM) {
+    const jointIndices = [11, 12, 13, 14, 23, 24, 25, 26]; // 肩/肘/髋/膝
+    if (!refLandmarks) return;
+
+    for (const idx of jointIndices) {
+        const lm = liveLM[idx];
+        if (!lm || lm.v < 0.3) continue;
+        const pos = liveToCanvas(lm);
+        // 从参考关键点估算关节圆半径
+        const refPt = refLandmarks[idx];
+        const radius = refPt ? Math.max(4, getDist(refPt, refPt) * imgScale * 0.06) : 6;
+
+        // 半透明肤色填充
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(220,180,160,0.5)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(180,140,120,0.3)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+    }
+}
+
+// ★ 主渲染入口
+function renderPuppet(ctx, liveLM, OW, OH) {
+    if (puppetParts.length === 0) {
+        // 回退：直接画原图
+        if (charImage) {
+            const sc = Math.min(OW * 0.8 / charImage.width, OH * 0.8 / charImage.height, 1.5);
+            ctx.drawImage(charImage, (OW - charImage.width * sc) / 2, (OH - charImage.height * sc) / 2,
+                charImage.width * sc, charImage.height * sc);
+        } else {
+            ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, OW, OH);
+            ctx.fillStyle = '#888'; ctx.font = '14px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('请先上传角色图片', OW / 2, OH / 2);
+        }
+        return;
+    }
+
+    if (!liveLM || liveLM.length < 25) {
+        // 无实时追踪 → 用参考姿势渲染（不清空画布，兼容叠加/对比模式）
+        if (!refLandmarks || puppetParts.length === 0) {
+            const sc = Math.min(OW * 0.8 / charImage.width, OH * 0.8 / charImage.height, 1.5);
+            ctx.drawImage(charImage, (OW - charImage.width * sc) / 2, (OH - charImage.height * sc) / 2,
+                charImage.width * sc, charImage.height * sc);
+            return;
+        }
+        const sorted = [...puppetParts].sort((a, b) => a.z - b.z);
+        for (const part of sorted) drawBodyPartRef(ctx, part);
+        drawJointCirclesRef(ctx);
+        return;
+    }
+
+    // Z-order 排序（已在 analyzeCharacterPuppet 中排序，但确保一下）
+    const sorted = [...puppetParts].sort((a, b) => a.z - b.z);
+
+    // 逐部位绘制
+    for (const part of sorted) {
+        drawBodyPart(ctx, part, liveLM);
+    }
+
+    // 关节遮罩
+    drawJointCircles(ctx, liveLM);
+
+    // 面部表情叠加
+    if (lastFaceLM) renderFaceOverlay(ctx, OW, OH);
+}
+
+// ★ 静态渲染（无AI追踪时的回退）
+function renderPuppetStatic() {
+    outCtx.clearRect(0, 0, OW, OH);
+    if (!charImage) { outCtx.fillStyle = '#000'; outCtx.fillRect(0, 0, OW, OH); return; }
+    if (!refLandmarks || puppetParts.length === 0) {
+        // 无关键点 → 居中画原图
+        const sc = Math.min(OW * 0.8 / charImage.width, OH * 0.8 / charImage.height, 1.5);
+        outCtx.drawImage(charImage, (OW - charImage.width * sc) / 2, (OH - charImage.height * sc) / 2,
+            charImage.width * sc, charImage.height * sc);
+        return;
+    }
+
+    // 用参考关键点渲染（所有部位使用参考角度，无旋转增量）
+    const sorted = [...puppetParts].sort((a, b) => a.z - b.z);
+    for (const part of sorted) {
+        drawBodyPartRef(outCtx, part);
+    }
+    drawJointCirclesRef(outCtx);
+    if (editMode) drawEditPoints(outCtx, OW, OH);
+}
+
+// 用参考关键点画部位（用于静态预览）
+function drawBodyPartRef(ctx, part) {
+    const { srcRect, pivotRelX, pivotRelY, refAngle, startIdx, endIdx, isTorso, isHead } = part;
+    if (!refLandmarks || refLandmarks.length < 25) return;
+
+    let pos, angle;
+    if (isHead) {
+        const lm = refLandmarks;
+        const nose = lm[0];
+        const shL = lm[11], shR = lm[12];
+        if (!nose) return;
+        const nx = refToCanvas(nose.x, nose.y);
+        if (shL && shR && shL.v > 0.2 && shR.v > 0.2) {
+            const sl = refToCanvas(shL.x, shL.y), sr = refToCanvas(shR.x, shR.y);
+            pos = { x: (sl.x + sr.x) / 2, y: (sl.y + sr.y) / 2 };
+            angle = getAngle(sl, sr);
+        } else {
+            pos = nx; angle = 0;
+        }
+    } else if (isTorso) {
+        const shL = refLandmarks[11], shR = refLandmarks[12];
+        if (!shL || !shR) return;
+        const sl = refToCanvas(shL.x, shL.y), sr = refToCanvas(shR.x, shR.y);
+        pos = { x: (sl.x + sr.x) / 2, y: (sl.y + sr.y) / 2 };
+        angle = refAngle; // 使用存储的参考角度
+    } else {
+        const s = refLandmarks[startIdx], e = refLandmarks[endIdx];
+        if (!s || !e || s.v < 0.2 || e.v < 0.2) return;
+        const sc = refToCanvas(s.x, s.y);
+        pos = sc;
+        angle = refAngle;
+    }
+
+    const deltaAngle = angle - refAngle;
+    const s = imgScale;
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.rotate(deltaAngle);
+    ctx.drawImage(charImage,
+        srcRect.x, srcRect.y, srcRect.w, srcRect.h,
+        -pivotRelX * s, -pivotRelY * s, srcRect.w * s, srcRect.h * s
+    );
+    ctx.restore();
+}
+
+// 参考姿势的关节圆
+function drawJointCirclesRef(ctx) {
+    const jointIndices = [11, 12, 13, 14, 23, 24, 25, 26];
+    if (!refLandmarks) return;
+    for (const idx of jointIndices) {
+        const pt = refLandmarks[idx];
+        if (!pt || pt.v < 0.2) continue;
+        const pos = refToCanvas(pt.x, pt.y);
+        const radius = 5;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(220,180,160,0.5)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(180,140,120,0.3)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+    }
+}
+
+// ===== 主绘制循环 =====
+function drawLoop() {
+    if (!isRunning) return;
+    frameCount++;
+
+    // 摄像头画面
+    camCtx.save(); camCtx.scale(-1, 1); camCtx.drawImage(videoEl, -CW, 0, CW, CH); camCtx.restore();
+    if (lastPoseLM && displayMode !== 'replace') drawSkeleton(camCtx, lastPoseLM, CW, CH);
+    if (lastHandResults && displayMode !== 'replace') drawHandsOnCam(camCtx, lastHandResults, CW, CH);
+
+    // 输出画面
+    outCtx.clearRect(0, 0, OW, OH);
+
+    if (displayMode === 'replace') {
+        renderPuppet(outCtx, lastPoseLM, OW, OH);
+    } else if (displayMode === 'overlay') {
+        outCtx.save(); outCtx.scale(-1, 1); outCtx.drawImage(videoEl, -OW, 0, OW, OH); outCtx.restore();
+        renderPuppet(outCtx, lastPoseLM, OW, OH);
+    } else {
+        outCtx.save(); outCtx.scale(-1, 1); outCtx.drawImage(videoEl, -OW, 0, OW, OH); outCtx.restore();
+        outCtx.fillStyle = 'rgba(0,0,0,0.3)'; outCtx.fillRect(0, 0, OW / 2, OH);
+        outCtx.save(); outCtx.beginPath(); outCtx.rect(OW / 2, 0, OW / 2, OH); outCtx.clip();
+        renderPuppet(outCtx, lastPoseLM, OW, OH);
+        outCtx.restore();
+        outCtx.strokeStyle = 'rgba(255,255,255,0.5)'; outCtx.lineWidth = 2;
+        outCtx.beginPath(); outCtx.moveTo(OW / 2, 0); outCtx.lineTo(OW / 2, OH); outCtx.stroke();
+    }
+
+    // 编辑点
+    if (editMode && charImage && refLandmarks && puppetParts.length > 0) drawEditPoints(outCtx, OW, OH);
+
+    animFrame = requestAnimationFrame(drawLoop);
+}
+
+function drawSkeleton(ctx, lm, W, H) {
+    const mx = x => W - x * W, my = y => y * H;
+    ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(100,255,180,0.7)'; ctx.lineCap = 'round';
+    for (const [a, b] of POSE_LINES) {
+        const pa = lm[a], pb = lm[b]; if (!pa || !pb || (pa.v || 0) < 0.3 && (pb.v || 0) < 0.3) continue;
+        ctx.beginPath(); ctx.moveTo(mx(pa.x), my(pa.y)); ctx.lineTo(mx(pb.x), my(pb.y)); ctx.stroke();
+    }
+    for (let i = 0; i < lm.length; i++) {
+        if ((lm[i].v || 0) < 0.3) continue;
+        ctx.beginPath(); ctx.arc(mx(lm[i].x), my(lm[i].y), 3.5, 0, Math.PI * 2); ctx.fillStyle = '#4ecb71'; ctx.fill();
+    }
+}
+
+function drawHandsOnCam(ctx, results, W, H) {
+    if (!results.multiHandLandmarks) return;
+    const FINGERS = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]];
+    for (let hi = 0; hi < results.multiHandLandmarks.length; hi++) {
+        const lm = results.multiHandLandmarks[hi];
+        for (const chain of FINGERS) {
+            ctx.strokeStyle = 'rgba(255,180,100,0.7)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+            ctx.beginPath();
+            for (let ci = 0; ci < chain.length; ci++) { const p = lm[chain[ci]]; ci === 0 ? ctx.moveTo(W - p.x * W, p.y * H) : ctx.lineTo(W - p.x * W, p.y * H); }
+            ctx.stroke();
+        }
+    }
+}
+
+// ===== 面部叠加 =====
+function renderFaceOverlay(ctx, OW, OH) {
+    if (!lastPoseLM) return;
+    const nose = lastPoseLM[0], leye = lastPoseLM[2], reye = lastPoseLM[5];
+    if ((nose.v || 0) < 0.3) return;
+    const noseC = liveToCanvas(nose);
+    const noseX = noseC.x, noseY = noseC.y;
+    const eyeDist = Math.abs(reye.x - leye.x) * OW * 0.55;
+    const fs = Math.max(20, eyeDist * 2.5);
+    const fcx = noseX, fcy = noseY - fs * 0.12, eyeY = fcy - fs * 0.02;
+    const eyeW = Math.max(2, fs * 0.07), eyeH = Math.max(1.5, fs * 0.035), eyeGap = fs * 0.09;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath();
+    ctx.ellipse(fcx, fcy - fs * 0.02, fs * 0.32, fs * 0.38, 0, 0, Math.PI * 2); ctx.fill();
+
+    const leOpen = faceState.leftEye, reOpen = faceState.rightEye;
+    for (const [ex, open] of [[fcx - eyeGap, leOpen], [fcx + eyeGap, reOpen]]) {
+        ctx.fillStyle = '#fff'; ctx.beginPath();
+        ctx.ellipse(ex, eyeY, eyeW, open ? eyeH : 1.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+        if (open) {
+            ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(ex, eyeY, eyeW * 0.42, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + eyeW * 0.1, eyeY - eyeH * 0.25, eyeW * 0.15, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+
+    const browY = eyeY - eyeH * 2.5;
+    ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(fcx - eyeGap - eyeW * 1.3, browY - faceState.pitch * 2.5);
+    ctx.quadraticCurveTo(fcx - eyeGap, browY - eyeH * 0.8 - faceState.pitch * 2.5, fcx - eyeGap + eyeW * 1.3, browY - faceState.pitch * 2.5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(fcx + eyeGap - eyeW * 1.3, browY - faceState.pitch * 2.5);
+    ctx.quadraticCurveTo(fcx + eyeGap, browY - eyeH * 0.8 - faceState.pitch * 2.5, fcx + eyeGap + eyeW * 1.3, browY - faceState.pitch * 2.5); ctx.stroke();
+
+    const mouthY = fcy + fs * 0.14, mo = faceState.mouthOpen;
+    if (mo > 0.15) {
+        ctx.fillStyle = '#c0392b'; ctx.beginPath();
+        ctx.ellipse(fcx, mouthY + mo * fs * 0.02, fs * 0.06, 2 + mo * fs * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    } else {
+        ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(fcx, mouthY, fs * 0.06, 0.1, Math.PI - 0.1); ctx.stroke();
+    }
+
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath();
+    ctx.arc(fcx, fcy + fs * 0.03, fs * 0.018, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+}
+
+// ===== 编辑模式 =====
+function drawEditPoints(ctx, OW, OH) {
+    if (!charImage || !refLandmarks || refLandmarks.length < 25) return;
+
+    ctx.strokeStyle = 'rgba(255,107,107,0.5)'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+    for (const [a, b] of POSE_LINES) {
+        const pa = refLandmarks[a], pb = refLandmarks[b];
+        if (!pa || !pb || pa.v < 0.25 || pb.v < 0.25) continue;
+        const p1 = refToCanvas(pa.x, pa.y), p2 = refToCanvas(pb.x, pb.y);
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    }
+    for (let i = 0; i < refLandmarks.length; i++) {
+        const p = refLandmarks[i]; if (p.v < 0.2) continue;
+        const pos = refToCanvas(p.x, p.y);
+        ctx.beginPath(); ctx.arc(pos.x, pos.y, 9, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,107,107,0.18)'; ctx.fill();
+        ctx.beginPath(); ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2); ctx.fillStyle = '#ff6b6b'; ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+}
+
+// ===== 拖动编辑 =====
+function toImgCoords(e) {
+    const r = outCanvas.getBoundingClientRect();
+    const sx = OW / r.width, sy = OH / r.height;
+    const mx = (e.clientX - r.left) * sx, my = (e.clientY - r.top) * sy;
+    // 逆映射：canvas → 图片坐标
+    const ix = (mx - imgOffsetX) / imgScale;
+    const iy = (my - imgOffsetY) / imgScale;
+    return { ix, iy, mx, my };
+}
+
+outCanvas.addEventListener('mousedown', e => {
+    if (!editMode || !charImage || !refLandmarks || refLandmarks.length < 25) return;
+    const { mx, my } = toImgCoords(e);
+    let minD = 20; dragIdx = -1;
+    for (let i = 0; i < refLandmarks.length; i++) {
+        const p = refLandmarks[i]; if (p.v < 0.2) continue;
+        const pos = refToCanvas(p.x, p.y);
+        const d = Math.hypot(mx - pos.x, my - pos.y);
+        if (d < minD) { minD = d; dragIdx = i; }
+    }
+});
+
+outCanvas.addEventListener('mousemove', e => {
+    if (dragIdx < 0 || !refLandmarks || !charImage) return;
+    const { ix, iy } = toImgCoords(e);
+    refLandmarks[dragIdx].x = Math.max(0, Math.min(charImage.width, ix));
+    refLandmarks[dragIdx].y = Math.max(0, Math.min(charImage.height, iy));
+    // 拖动时实时重建木偶
+    analyzeCharacterPuppet(refLandmarks);
+});
+
+outCanvas.addEventListener('mouseup', () => { dragIdx = -1; });
+outCanvas.addEventListener('mouseleave', () => { dragIdx = -1; });
+
+// ===== 显示模式 =====
+function setDisplayMode(mode) {
+    displayMode = mode;
+    document.querySelectorAll('.mode-tag').forEach(t => t.classList.remove('sel'));
+    const el = document.getElementById({ replace: 'modeReplace', overlay: 'modeOverlay', side: 'modeSide' }[mode]);
+    if (el) el.classList.add('sel');
+}
+
+// ===== 截图 =====
+function takeScreenshot() {
+    const a = document.createElement('a');
+    a.download = 'avatar_' + new Date().toISOString().replace(/[:.]/g, '-') + '.png';
+    a.href = outCanvas.toDataURL('image/png'); a.click();
+    statusEl.textContent = '📸 截图已保存！'; statusEl.style.color = '#7c5cfc';
+}
+
+// ===== 生命周期 =====
+window.addEventListener('pagehide', () => releaseAll());
+window.addEventListener('beforeunload', () => releaseAll());
+
+// ===== 初始化 =====
+console.log('🎭 虚拟角色替换系统 v3.0 — 骨骼木偶系统');
+console.log('   协议:', window.location.protocol);
+console.log('   🦴 身体部位分割 + 骨骼驱动');
+console.log('   ✅ 10个身体部位独立旋转/平移');
+console.log('   ✅ 关节遮罩平滑接缝');
+console.log('   ✅ 4种姿势模板');
+console.log('   ✅ 实时面部表情');
+
+if (IS_FILE_PROTOCOL) {
+    console.error('🚫 请通过HTTP服务器打开! 运行: node server.js');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "id": 2,
+  "name": "魔法药水",
+  "type": "消耗品",
+  "rarity": "普通",
+  "description": "恢复30点魔法值的蓝色药水。",
+  "effect": { "mp_restore": 30 }
+}

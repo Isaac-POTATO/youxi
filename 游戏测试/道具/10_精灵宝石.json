@@ -1,0 +1,8 @@
+{
+  "id": 10,
+  "name": "精灵宝石",
+  "type": "材料",
+  "rarity": "史诗",
+  "description": "蕴含精灵之力的珍贵宝石，可用于打造强力装备。",
+  "effect": { "craft_material": true }
+}

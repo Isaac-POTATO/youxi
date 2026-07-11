@@ -1,0 +1,8 @@
+{
+  "id": 6,
+  "name": "隐身斗篷",
+  "type": "防具",
+  "rarity": "史诗",
+  "description": "披上后可以隐身10秒，冷却时间60秒。",
+  "effect": { "invisibility_duration": 10, "cooldown": 60 }
+}

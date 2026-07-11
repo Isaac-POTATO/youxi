@@ -1,0 +1,8 @@
+{
+  "id": 4,
+  "name": "木盾",
+  "type": "防具",
+  "rarity": "普通",
+  "description": "坚固的橡木盾牌，能抵挡不少伤害。",
+  "effect": { "defense": 10 }
+}

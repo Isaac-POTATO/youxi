@@ -1,0 +1,8 @@
+{
+  "id": 8,
+  "name": "魔法书",
+  "type": "武器",
+  "rarity": "稀有",
+  "description": "记载着古老咒语的魔法书，提升法术强度。",
+  "effect": { "spell_power": 20 }
+}

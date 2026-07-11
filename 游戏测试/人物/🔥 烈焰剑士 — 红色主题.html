@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🔥 烈焰剑士 - 红色主题</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #1a0a0a;
+    font-family: 'Microsoft YaHei', sans-serif;
+    overflow: hidden;
+  }
+
+  /* ── 火星粒子背景 ── */
+  .ember-bg {
+    position: fixed; inset: 0;
+    pointer-events: none; z-index: 0;
+  }
+  .ember {
+    position: absolute;
+    color: #ff6633;
+    font-size: 1.2em;
+    animation: rise linear infinite;
+    opacity: 0.6;
+  }
+  @keyframes rise {
+    0%   { transform: translateY(0) translateX(0) scale(1); opacity: 0.9; }
+    50%  { transform: translateY(-50vh) translateX(30px) scale(0.6); opacity: 0.5; }
+    100% { transform: translateY(-100vh) translateX(-20px) scale(0); opacity: 0; }
+  }
+
+  .card {
+    position: relative; z-index: 1;
+    width: 420px;
+    background: linear-gradient(160deg, #280a0a 0%, #37100d 40%, #45140f 100%);
+    border-radius: 24px;
+    border: 2px solid rgba(255, 100, 50, 0.3);
+    box-shadow:
+      0 0 40px rgba(255, 60, 20, 0.2),
+      0 0 80px rgba(200, 30, 10, 0.1),
+      inset 0 1px 0 rgba(255, 160, 100, 0.1);
+    overflow: hidden;
+    transition: transform 0.3s, box-shadow 0.3s;
+  }
+  .card:hover {
+    transform: translateY(-8px);
+    box-shadow:
+      0 0 60px rgba(255, 80, 30, 0.35),
+      0 0 120px rgba(220, 40, 20, 0.2),
+      inset 0 1px 0 rgba(255, 160, 100, 0.15);
+  }
+
+  .card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 4px;
+    background: linear-gradient(90deg,
+      transparent, #ff4d2e, #ff7755, #ffaa88, #ff7755, #ff4d2e, transparent);
+    z-index: 2;
+  }
+
+  .card-header {
+    padding: 32px 30px 20px;
+    text-align: center;
+    position: relative;
+  }
+  .avatar {
+    width: 120px; height: 120px;
+    margin: 0 auto 16px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #ff7755, #8b1a0a 80%, #4a0800);
+    border: 3px solid rgba(255, 130, 70, 0.5);
+    box-shadow: 0 0 30px rgba(255, 80, 30, 0.45), inset 0 0 30px rgba(255, 100, 50, 0.2);
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+    animation: flame-glow 2s ease-in-out infinite;
+  }
+  .avatar::after {
+    content: '🔥';
+    font-size: 48px;
+    filter: drop-shadow(0 0 8px rgba(255,140,30,0.9));
+  }
+  @keyframes flame-glow {
+    0%, 100% { box-shadow: 0 0 30px rgba(255,80,30,0.45), inset 0 0 30px rgba(255,100,50,0.2); }
+    50% { box-shadow: 0 0 50px rgba(255,100,40,0.7), inset 0 0 45px rgba(255,120,60,0.3); }
+  }
+
+  .name {
+    font-size: 28px; font-weight: 900;
+    background: linear-gradient(180deg, #ffe0cc, #ee5533);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: 3px;
+  }
+  .title {
+    font-size: 13px;
+    color: #e88866;
+    letter-spacing: 4px;
+    margin-top: 4px;
+    text-transform: uppercase;
+  }
+
+  .stats {
+    padding: 0 30px 8px;
+    display: grid; gap: 10px;
+  }
+  .stat-row {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .stat-label {
+    width: 36px; font-size: 13px; color: #d89878;
+    font-weight: bold; text-align: right;
+  }
+  .stat-bar-bg {
+    flex: 1; height: 10px;
+    background: rgba(80, 20, 10, 0.6);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .stat-bar-fill {
+    height: 100%; border-radius: 5px;
+    background: linear-gradient(90deg, #cf3b1a, #ff6644);
+    box-shadow: 0 0 8px rgba(240, 70, 30, 0.5);
+  }
+  .stat-val {
+    width: 32px; font-size: 12px; color: #e88866;
+    text-align: right; font-weight: bold;
+  }
+
+  .skills {
+    padding: 16px 30px 8px;
+  }
+  .skills-title {
+    font-size: 13px; color: #c85533;
+    letter-spacing: 3px; margin-bottom: 10px;
+    text-align: center;
+  }
+  .skill {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px; margin-bottom: 6px;
+    background: rgba(130, 30, 15, 0.3);
+    border-radius: 10px;
+    border: 1px solid rgba(220, 70, 30, 0.2);
+    transition: background 0.2s, border 0.2s;
+  }
+  .skill:hover {
+    background: rgba(160, 40, 20, 0.45);
+    border-color: rgba(240, 100, 50, 0.4);
+  }
+  .skill-icon { font-size: 22px; width: 32px; text-align: center; }
+  .skill-info { flex: 1; }
+  .skill-name { font-size: 14px; color: #f8d0c0; font-weight: bold; }
+  .skill-desc { font-size: 11px; color: #c88870; margin-top: 2px; }
+
+  .card-footer {
+    padding: 14px 30px 24px;
+    display: flex; justify-content: center; gap: 16px;
+  }
+  .badge {
+    padding: 5px 14px;
+    border-radius: 20px;
+    background: rgba(200, 50, 20, 0.2);
+    border: 1px solid rgba(240, 80, 40, 0.3);
+    font-size: 11px; color: #e89870;
+    letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+
+<div class="ember-bg" id="emberBg"></div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="avatar"></div>
+    <div class="name">烈焰剑士</div>
+    <div class="title">✦ Flame Swordsman ✦</div>
+  </div>
+
+  <div class="stats">
+    <div class="stat-row">
+      <span class="stat-label">❤️</span>
+      <div class="stat-bar-bg"><div class="stat-bar-fill" style="width:43%"></div></div>
+      <span class="stat-val">130</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">⚔️</span>
+      <div class="stat-bar-bg"><div class="stat-bar-fill" style="width:100%"></div></div>
+      <span class="stat-val">15</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">🛡️</span>
+      <div class="stat-bar-bg"><div class="stat-bar-fill" style="width:50%"></div></div>
+      <span class="stat-val">5</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">💨</span>
+      <div class="stat-bar-bg"><div class="stat-bar-fill" style="width:100%"></div></div>
+      <span class="stat-val">10</span>
+    </div>
+  </div>
+
+  <div class="skills">
+    <div class="skills-title">⚡ 技 能 ⚡</div>
+    <div class="skill">
+      <span class="skill-icon">🗡️</span>
+      <div class="skill-info">
+        <div class="skill-name">烈焰突刺</div>
+        <div class="skill-desc">向前方冲刺斩击，造成 200% 攻击力伤害并点燃路径</div>
+      </div>
+    </div>
+    <div class="skill">
+      <span class="skill-icon">💥</span>
+      <div class="skill-info">
+        <div class="skill-name">焚天斩</div>
+        <div class="skill-desc">跳劈目标区域，造成 180% 范围伤害，附加灼烧效果 5 秒</div>
+      </div>
+    </div>
+    <div class="skill">
+      <span class="skill-icon">🌋</span>
+      <div class="skill-info">
+        <div class="skill-name">炼狱爆发</div>
+        <div class="skill-desc">终极技：化身火焰旋风旋转攻击，每秒造成 300% 伤害，持续 4 秒</div>
+      </div>
+    </div>
+    <div class="skill">
+      <span class="skill-icon">🩸</span>
+      <div class="skill-info">
+        <div class="skill-name">浴血奋战</div>
+        <div class="skill-desc">被动：每损失 10% 生命值，攻击力提升 6%，最多叠加 5 层</div>
+      </div>
+    </div>
+    <div class="skill">
+      <span class="skill-icon">💫</span>
+      <div class="skill-info">
+        <div class="skill-name">炎舞连斩</div>
+        <div class="skill-desc">快速挥砍 3 次，每刀造成 90% 伤害，第三刀必定暴击并击退敌人</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card-footer">
+    <span class="badge">⚔️ 战士</span>
+    <span class="badge">🔥 火焰</span>
+    <span class="badge">💢 爆发</span>
+  </div>
+</div>
+
+<script>
+const bg = document.getElementById('emberBg');
+const embers = ['🔥','✨','💥','•','✦'];
+for (let i = 0; i < 30; i++) {
+  const el = document.createElement('span');
+  el.className = 'ember';
+  el.textContent = embers[Math.floor(Math.random() * embers.length)];
+  el.style.left = Math.random() * 100 + '%';
+  el.style.bottom = '-5%';
+  el.style.fontSize = (0.5 + Math.random() * 1.4) + 'em';
+  el.style.animationDuration = (3 + Math.random() * 7) + 's';
+  el.style.animationDelay = Math.random() * 6 + 's';
+  el.style.opacity = 0.2 + Math.random() * 0.5;
+  bg.appendChild(el);
+}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "id": 9,
+  "name": "金钥匙",
+  "type": "任务道具",
+  "rarity": "传说",
+  "description": "一把闪耀着金光的钥匙，据说能打开远古宝库的大门。",
+  "effect": { "unlock": "ancient_vault" }
+}

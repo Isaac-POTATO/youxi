@@ -1,7 +1,6 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
+<html lang="zh-CN"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>🖐🧠🧍 全身追踪 — 手部 + 头部 + 躯体识别</title>
     <style>
@@ -147,14 +146,14 @@
 
         .status { color: #888; font-size: 13px; text-align: center; max-width: 640px; }
     </style>
-</head>
+<!-- 脚本由下方动态加载器统一管理（mediapipe_local → CDN 回退） --></head>
 <body>
 
     <div class="main-container" id="mainContainer">
-        <video id="video" autoplay playsinline></video>
+        <video id="video" autoplay="" playsinline=""></video>
         <canvas id="canvas" width="640" height="480"></canvas>
-        <div class="ai-tag" id="aiTag">🧠 AI 模型加载中…</div>
-        <div class="error-overlay" id="errorOverlay">
+        <div class="ai-tag" id="aiTag" style="display: none; color: rgb(255, 212, 59);">📹 启动摄像头管道…</div>
+        <div class="error-overlay" id="errorOverlay" style="display: none;">
             <div class="err-icon">📷❌</div>
             <div class="err-msg" id="errMsg"></div>
             <div class="err-hint" id="errHint"></div>
@@ -164,53 +163,53 @@
 
     <!-- 开关栏 -->
     <div class="toggle-bar" id="toggleBar">
-        <button class="toggle-btn on-hand" id="tglHands" onclick="toggleTrack('hands')">🖐 手部识别</button>
-        <button class="toggle-btn on-face" id="tglFace"  onclick="toggleTrack('face')">🧠 头部识别</button>
-        <button class="toggle-btn on-pose" id="tglPose"  onclick="toggleTrack('pose')">🧍 躯体识别</button>
+        <button class="toggle-btn on-hand" id="tglHands" onclick="toggleTrack(&#39;hands&#39;)">🖐 手部识别</button>
+        <button class="toggle-btn on-face" id="tglFace" onclick="toggleTrack(&#39;face&#39;)">🧠 头部识别</button>
+        <button class="toggle-btn on-pose" id="tglPose" onclick="toggleTrack(&#39;pose&#39;)">🧍 躯体识别</button>
     </div>
 
     <!-- 信息面板 -->
     <div class="info-panels" id="infoPanels">
         <!-- 左手 -->
-        <div class="info-card hand-card" id="handCardLeft" style="display:none;">
-            <div class="card-title">✋ 左手</div>
-            <div class="gesture-tag" id="gestureLeft"></div>
-            <div class="finger-count" id="fingerCountLeft">0<small>根手指伸出</small></div>
-            <div class="extended-names" id="extendedNamesLeft"></div>
-            <div class="finger-list" id="fingerListLeft"></div>
+        <div class="info-card hand-card active" id="handCardLeft" style="display: none; opacity: 0.5;">
+            <div class="card-title" style="color: rgb(255, 150, 50);">✋ 左手 · 追踪中…</div>
+            <div class="gesture-tag other" id="gestureLeft">👍 拇指</div>
+            <div class="finger-count" id="fingerCountLeft">1<small>根手指伸出</small></div>
+            <div class="extended-names" id="extendedNamesLeft"><span class="active-finger" style="background: rgb(255, 107, 107);">拇指</span><span style="color: rgb(85, 85, 85);">食指</span><span style="color: rgb(85, 85, 85);">中指</span><span style="color: rgb(85, 85, 85);">无名指</span><span style="color: rgb(85, 85, 85);">小指</span></div>
+            <div class="finger-list" id="fingerListLeft"><div class="finger-row raised" id="handCardLeft_拇指"><span class="finger-dot" style="background: rgb(255, 107, 107); opacity: 1;"></span><span>拇指</span></div><div class="finger-row lowered" id="handCardLeft_食指"><span class="finger-dot" style="background: rgb(255, 169, 77); opacity: 0.4;"></span><span>食指</span></div><div class="finger-row lowered" id="handCardLeft_中指"><span class="finger-dot" style="background: rgb(255, 212, 59); opacity: 0.4;"></span><span>中指</span></div><div class="finger-row lowered" id="handCardLeft_无名指"><span class="finger-dot" style="background: rgb(105, 219, 124); opacity: 0.4;"></span><span>无名指</span></div><div class="finger-row lowered" id="handCardLeft_小指"><span class="finger-dot" style="background: rgb(116, 192, 252); opacity: 0.4;"></span><span>小指</span></div></div>
         </div>
         <!-- 右手 -->
-        <div class="info-card hand-card" id="handCardRight" style="display:none;">
-            <div class="card-title">🤚 右手</div>
-            <div class="gesture-tag" id="gestureRight"></div>
-            <div class="finger-count" id="fingerCountRight">0<small>根手指伸出</small></div>
-            <div class="extended-names" id="extendedNamesRight"></div>
-            <div class="finger-list" id="fingerListRight"></div>
+        <div class="info-card hand-card active" id="handCardRight" style="display: none; opacity: 0.5;">
+            <div class="card-title" style="color: rgb(255, 150, 50);">🤚 右手 · 追踪中…</div>
+            <div class="gesture-tag open" id="gestureRight">✋ 张手</div>
+            <div class="finger-count" id="fingerCountRight">5<small>根手指伸出</small></div>
+            <div class="extended-names" id="extendedNamesRight"><span class="active-finger" style="background: rgb(255, 107, 107);">拇指</span><span class="active-finger" style="background: rgb(255, 169, 77);">食指</span><span class="active-finger" style="background: rgb(255, 212, 59);">中指</span><span class="active-finger" style="background: rgb(105, 219, 124);">无名指</span><span class="active-finger" style="background: rgb(116, 192, 252);">小指</span></div>
+            <div class="finger-list" id="fingerListRight"><div class="finger-row raised" id="handCardRight_拇指"><span class="finger-dot" style="background: rgb(255, 107, 107); opacity: 1;"></span><span>拇指</span></div><div class="finger-row raised" id="handCardRight_食指"><span class="finger-dot" style="background: rgb(255, 169, 77); opacity: 1;"></span><span>食指</span></div><div class="finger-row raised" id="handCardRight_中指"><span class="finger-dot" style="background: rgb(255, 212, 59); opacity: 1;"></span><span>中指</span></div><div class="finger-row raised" id="handCardRight_无名指"><span class="finger-dot" style="background: rgb(105, 219, 124); opacity: 1;"></span><span>无名指</span></div><div class="finger-row raised" id="handCardRight_小指"><span class="finger-dot" style="background: rgb(116, 192, 252); opacity: 1;"></span><span>小指</span></div></div>
         </div>
         <!-- 脸部 -->
-        <div class="info-card face-card" id="faceCard" style="display:none;">
+        <div class="info-card face-card active" id="faceCard" style="display: block; opacity: 1;">
             <div class="card-title">🧠 头部</div>
-            <div class="card-row"><span>🧭 朝向</span><span class="card-val" id="faceOrient">--</span></div>
-            <div class="card-row"><span>👁 左眼</span><span class="card-val" id="faceLEye">--</span></div>
-            <div class="card-row"><span>👁 右眼</span><span class="card-val" id="faceREye">--</span></div>
-            <div class="card-row"><span>👄 嘴巴</span><span class="card-val" id="faceMouth">--</span></div>
+            <div class="card-row"><span>🧭 朝向</span><span class="card-val" id="faceOrient">🫥 正视 ↓俯</span></div>
+            <div class="card-row"><span>👁 左眼</span><span class="card-val" id="faceLEye" style="color: rgb(105, 219, 124);">👁 睁开</span></div>
+            <div class="card-row"><span>👁 右眼</span><span class="card-val" id="faceREye" style="color: rgb(105, 219, 124);">👁 睁开</span></div>
+            <div class="card-row"><span>👄 嘴巴</span><span class="card-val" id="faceMouth" style="color: rgb(105, 219, 124);">😊 闭合</span></div>
         </div>
         <!-- 躯体 -->
-        <div class="info-card pose-card" id="poseCard" style="display:none;">
+        <div class="info-card pose-card active" id="poseCard" style="display: block; opacity: 1;">
             <div class="card-title">🧍 躯体</div>
-            <div class="card-row"><span>🕴 姿态</span><span class="card-val" id="posePosture">--</span></div>
-            <div class="card-row"><span>💪 左臂</span><span class="card-val" id="poseLArm">--</span></div>
-            <div class="card-row"><span>💪 右臂</span><span class="card-val" id="poseRArm">--</span></div>
-            <div class="card-row"><span>📐 体倾</span><span class="card-val" id="poseLean">--</span></div>
+            <div class="card-row"><span>🕴 姿态</span><span class="card-val" id="posePosture">🧍 站立</span></div>
+            <div class="card-row"><span>💪 左臂</span><span class="card-val" id="poseLArm">⬇️ 下垂 (167°)</span></div>
+            <div class="card-row"><span>💪 右臂</span><span class="card-val" id="poseRArm">⬇️ 下垂 (166°)</span></div>
+            <div class="card-row"><span>📐 体倾</span><span class="card-val" id="poseLean">↕️ 直立</span></div>
         </div>
     </div>
 
     <!-- 控制 -->
     <div class="controls">
         <button class="btn-restart" id="btnRestart" onclick="restartCamera()">🔄 重启摄像头</button>
-        <button class="btn-shot" id="btnShot" onclick="takeScreenshot()" disabled>📸 截图</button>
+        <button class="btn-shot" id="btnShot" onclick="takeScreenshot()">📸 截图</button>
     </div>
-    <p class="status" id="status">正在启动摄像头…</p>
+    <p class="status" id="status" style="color: rgb(78, 203, 113);">📹 正在启动追踪管道…</p>
 
     <!-- ==================== MediaPipe 本地文件（主） + CDN（备用） ==================== -->
     <!-- 优先使用本地文件。如果本地没有，回退到 CDN -->
@@ -569,15 +568,15 @@
         statusEl.textContent = '📦 正在加载 MediaPipe JS 脚本…';
         statusEl.style.color = '#ffd43b';
 
-        // 等待脚本就绪（最多等 20 秒）
+        // 等待脚本就绪（最多等 20 秒，至少等 3 秒让所有脚本有时间加载）
         let retries = 0;
         while (retries < 200) {
             if (!isRunning) return;
             const handsOk = !!window.Hands, faceOk = !!window.FaceMesh, poseOk = !!window.Pose;
             const count = (handsOk?1:0)+(faceOk?1:0)+(poseOk?1:0);
-            // 显示诊断信息
             const diag = `Hands:${handsOk} FaceMesh:${faceOk} Pose:${poseOk} (${retries}/200)`;
-            if (count > 0) {
+            // 全部就绪 → 立即继续；部分就绪 → 至少等 3 秒（30次）让其余脚本加载
+            if (count === 3 || (count > 0 && retries >= 30)) {
                 console.log(`📦 检测到 ${count}/3 个 MediaPipe 脚本已就绪 ` + diag);
                 break;
             }
@@ -617,11 +616,13 @@
             aiTag.textContent = '📥 手部模型下载中…';
             statusEl.textContent = '📥 [1/3] 手部模型加载中...';
             await loadHandsModel();
+            await new Promise(r => setTimeout(r, 600)); // 等待 WASM 运行时释放
         }
         if (window.FaceMesh) {
             aiTag.textContent = '📥 头部模型下载中…';
             statusEl.textContent = '📥 [2/3] 头部模型加载中...';
             await loadFaceModel();
+            await new Promise(r => setTimeout(r, 600)); // 等待 WASM 运行时释放
         }
         if (window.Pose) {
             aiTag.textContent = '📥 躯体模型下载中…';
@@ -659,11 +660,22 @@
         }
     }
 
+    // 智能文件定位 — 解决 WASM 运行时全局变量串扰导致的路径错乱
+    // 根据文件名自动路由到正确的模型目录
+    function smartLocateFile(file, primaryDir) {
+        const f = file.toLowerCase();
+        let dir = primaryDir;
+        if (f.includes('hand'))      dir = 'mediapipe_local/hands@0.4.1675469240';
+        else if (f.includes('face')) dir = 'mediapipe_local/face_mesh@0.4.1633559619';
+        else if (f.includes('pose')) dir = 'mediapipe_local/pose@0.5.1675469404';
+        return `${dir}/${file}`;
+    }
+
     async function loadHandsModel() {
         try {
             console.log('🖐 创建 Hands 实例...');
             handsModel = new Hands({
-                locateFile: (f) => `mediapipe_local/hands@0.4.1675469240/${f}`
+                locateFile: (f) => smartLocateFile(f, 'mediapipe_local/hands@0.4.1675469240')
             });
             console.log('🖐 Hands 实例已创建，设置选项...');
             handsModel.setOptions({
@@ -696,7 +708,7 @@
         try {
             console.log('🧠 创建 FaceMesh 实例...');
             faceModel = new FaceMesh({
-                locateFile: (f) => `mediapipe_local/face_mesh@0.4.1633559619/${f}`
+                locateFile: (f) => smartLocateFile(f, 'mediapipe_local/face_mesh@0.4.1633559619')
             });
             console.log('🧠 FaceMesh 实例已创建，设置选项...');
             faceModel.setOptions({
@@ -729,7 +741,7 @@
         try {
             console.log('🧍 创建 Pose 实例...');
             poseModel = new Pose({
-                locateFile: (f) => `mediapipe_local/pose@0.5.1675469404/${f}`
+                locateFile: (f) => smartLocateFile(f, 'mediapipe_local/pose@0.5.1675469404')
             });
             console.log('🧍 Pose 实例已创建，设置选项...');
             poseModel.setOptions({
@@ -1321,5 +1333,5 @@
         if (isRunning) loadAllModels();
     })();
     </script>
-</body>
-</html>
+
+<!-- WASM asset loader 由 MediaPipe 的 locateFile 自动加载，无需静态引用 --></body></html>

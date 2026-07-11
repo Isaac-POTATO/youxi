@@ -1,0 +1,8 @@
+{
+  "id": 1,
+  "name": "生命药水",
+  "type": "消耗品",
+  "rarity": "普通",
+  "description": "恢复50点生命值的神奇药水。",
+  "effect": { "hp_restore": 50 }
+}

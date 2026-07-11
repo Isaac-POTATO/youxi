@@ -1,0 +1,8 @@
+{
+  "id": 3,
+  "name": "铁剑",
+  "type": "武器",
+  "rarity": "普通",
+  "description": "一把锋利的铁剑，新手冒险者的好伙伴。",
+  "effect": { "attack": 15 }
+}

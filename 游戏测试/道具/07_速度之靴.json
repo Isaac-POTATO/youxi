@@ -1,0 +1,8 @@
+{
+  "id": 7,
+  "name": "速度之靴",
+  "type": "饰品",
+  "rarity": "稀有",
+  "description": "穿上后移动速度提升25%。",
+  "effect": { "speed_boost": 0.25 }
+}
